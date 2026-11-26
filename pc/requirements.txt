@@ -1,0 +1,8 @@
+opencv-python>=4.8
+numpy>=1.24
+fastapi>=0.110
+uvicorn[standard]>=0.27   # [standard] include suportul WebSocket (ecranul live)
+websockets>=12
+pyyaml>=6.0
+anthropic>=0.40   # doar pentru strategia VLM (opțional)
+pytest>=7         # pentru teste

@@ -1,0 +1,23 @@
+# Jocul demo inclus în telefonul simulat.
+id: demo_target
+name: Prinde ținta (demo)
+packages: [com.demo.targetgame]
+strategy: color_target
+params:
+  # culori în format HSV (OpenCV: H 0-179, S 0-255, V 0-255)
+  target: [[[45, 100, 120], [80, 255, 255]]]          # verde = bun
+  avoid:  [[[0, 120, 120], [8, 255, 255]], [[172, 120, 120], [179, 255, 255]]]  # roșu = periculos
+  min_area: 1500
+  top_ignore: 0.16
+  max_taps: 3
+objective: "Atinge cercurile verzi, evită pătratele roșii, ajunge la 30 de puncte și treci la nivelul următor."
+hints:
+  - "Cercurile verzi dau puncte; pătratele roșii iau o viață."
+  - "Un cerc verde lăsat să dispară costă o viață."
+menu:
+  templates: templates/demo_target   # pozele butoanelor
+  buttons: [play, retry, next]
+  threshold: 0.85
+step_delay_ms: 60
+# într-un joc de reflex, atingerile „la întâmplare” anti-blocare pot lovi un pericol
+stuck_after_steps: 0

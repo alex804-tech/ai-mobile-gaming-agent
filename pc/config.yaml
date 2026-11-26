@@ -1,0 +1,25 @@
+# ===== Setările AI Mobile Gaming Agent =====
+
+# Calea către adb. Lasă gol: îl caut automat (în folderul proiectului/platform-tools, apoi în PATH).
+adb_path: ""
+
+server:
+  host: 127.0.0.1
+  port: 8765
+  open_browser: true
+
+stream:          # LIVE SCREEN
+  fps: 8
+  max_side: 720
+  quality: 70
+
+agent:
+  change_threshold: 0.004   # ce parte din ecran trebuie să se schimbe ca o acțiune să „conteze”
+  stuck_after_steps: 12     # după câți pași fără schimbare încearcă altceva
+  stop_on_objective: false
+
+vlm:             # AI-ul multimodal (Claude) — opțional
+  # Recomandat: NU scrie cheia aici; setează variabila de mediu ANTHROPIC_API_KEY.
+  api_key: ""
+  model: claude-haiku-5-5   # mai rapid/ieftin; pentru jocuri complicate: claude-sonnet-5-5
+  image_max_side: 1024

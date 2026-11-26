@@ -1,0 +1,15 @@
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.iml
+.idea/
+# PC (Python)
+pc/.venv/
+pc/data/
+pc/platform-tools/
+pc/test_screenshot.png
+__pycache__/
+*.pyc
+.pytest_cache/

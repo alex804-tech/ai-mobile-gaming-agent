@@ -1,0 +1,9 @@
+# Profilul folosit pentru ORICE joc care nu are profil propriu.
+id: generic
+name: Joc necunoscut
+# auto = VLM (Claude) dacă ai cheie API, altfel Explorer (offline)
+strategy: auto
+objective: "Înțelege jocul, începe o partidă și fă progres cât mai mare (scor, niveluri)."
+hints:
+  - "Butoanele mari și colorate din mijlocul ecranului pornesc de obicei jocul."
+step_delay_ms: 700

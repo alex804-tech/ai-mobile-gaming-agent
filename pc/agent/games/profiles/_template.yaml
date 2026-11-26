@@ -1,0 +1,15 @@
+# ȘABLON pentru un joc nou. Copiază fișierul, redenumește-l (ex: subway.yaml)
+# și completează. Fișierele care încep cu "_" sunt ignorate.
+id: numele_meu
+name: Numele jocului
+packages: [com.exemplu.joc]     # află-l din interfață (GAME DETECTION) sau cu: adb shell pm list packages
+strategy: auto                  # auto | vlm | explorer | color_target
+params: {}
+objective: "Ce trebuie să realizeze AI-ul în acest joc."
+hints:
+  - "Orice sfat despre joc ajută AI-ul să învețe mai repede."
+menu:
+  templates: templates/numele_meu   # pune aici poze PNG decupate cu butoanele (play.png, retry.png...)
+  buttons: []                       # gol = toate pozele din folder
+  threshold: 0.85
+step_delay_ms: 600

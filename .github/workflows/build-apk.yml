@@ -1,0 +1,52 @@
+# Compilează automat aplicația Android (APK) la fiecare modificare.
+# Rezultatul apare la: Releases → „latest” → AI-Gaming-Agent.apk
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Compilează APK
+        run: gradle assembleDebug --stacktrace --no-daemon
+
+      - name: Pregătește fișierul
+        run: cp app/build/outputs/apk/debug/app-debug.apk AI-Gaming-Agent.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Gaming-Agent
+          path: android/AI-Gaming-Agent.apk
+
+      - name: Publică versiunea (Release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "AI Gaming Agent — build ${{ github.run_number }}"
+          make_latest: true
+          files: android/AI-Gaming-Agent.apk
+          body: |
+            Descarcă **AI-Gaming-Agent.apk** de mai jos pe telefon și instalează-l.
+            Instrucțiuni complete: README.md din proiect.

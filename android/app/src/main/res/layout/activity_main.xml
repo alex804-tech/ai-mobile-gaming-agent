@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- Antet -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="🎮 AI Gaming Agent"
+                android:textColor="@color/text"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/chip_bg"
+                android:paddingStart="12dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="4dp"
+                android:text="oprit"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- PREGĂTIRE -->
+        <LinearLayout style="@style/Card">
+
+            <TextView style="@style/CardTitle" android:text="PREGĂTIRE (o singură dată)" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvAcc"
+                    style="@style/Body"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="1. Serviciul de accesibilitate" />
+
+                <Button
+                    android:id="@+id/btnAcc"
+                    style="@style/SmallBtn"
+                    android:text="Activează" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvCap"
+                    style="@style/Body"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="2. Captura ecranului" />
+
+                <Button
+                    android:id="@+id/btnCap"
+                    style="@style/SmallBtn"
+                    android:text="Pornește" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvHelp"
+                style="@style/Body"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+
+            <TextView
+                style="@style/Body"
+                android:layout_marginTop="10dp"
+                android:text="3. Cheie API Claude (opțional — pentru strategia VLM)" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etKey"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/input_bg"
+                    android:hint="sk-ant-…"
+                    android:inputType="textPassword"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:singleLine="true"
+                    android:textColor="@color/text"
+                    android:textColorHint="@color/muted"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnKey"
+                    style="@style/SmallBtn"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:text="Salvează" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- CONTROALE -->
+        <LinearLayout style="@style/Card">
+
+            <TextView style="@style/CardTitle" android:text="JOC ȘI STRATEGIE" />
+
+            <Spinner
+                android:id="@+id/spGame"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@drawable/input_bg"
+                android:popupBackground="@color/panel2" />
+
+            <Spinner
+                android:id="@+id/spStrategy"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/input_bg"
+                android:popupBackground="@color/panel2" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnStart"
+                    style="@style/BigBtn"
+                    android:background="@drawable/btn_start"
+                    android:text="▶ START AI"
+                    android:textColor="#04130A" />
+
+                <Button
+                    android:id="@+id/btnStop"
+                    style="@style/BigBtn"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/btn_stop"
+                    android:text="■ STOP AI"
+                    android:textColor="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/btnAuto"
+                    style="@style/BigBtn"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/btn_secondary"
+                    android:text="⟳ AUTO PLAY"
+                    android:textColor="@color/text" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- GAME DETECTION -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="🔎 GAME DETECTION" />
+            <TextView android:id="@+id/tvDetect" style="@style/Body" />
+        </LinearLayout>
+
+        <!-- LIVE SCREEN -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="📱 LIVE SCREEN (ce vede AI-ul)" />
+            <ImageView
+                android:id="@+id/ivScreen"
+                android:layout_width="match_parent"
+                android:layout_height="320dp"
+                android:background="@drawable/screen_bg"
+                android:contentDescription="Ecranul văzut de AI"
+                android:scaleType="fitCenter" />
+        </LinearLayout>
+
+        <!-- STATISTICS -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="📊 STATISTICS" />
+            <TextView
+                android:id="@+id/tvStats"
+                style="@style/Body"
+                android:fontFamily="monospace"
+                android:lineSpacingExtra="4dp"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- GAME STRATEGY -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="🧭 GAME STRATEGY" />
+            <TextView android:id="@+id/tvStrategy" style="@style/Body" />
+        </LinearLayout>
+
+        <!-- AI THINKING -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="🧠 AI THINKING" />
+            <TextView
+                android:id="@+id/tvThoughts"
+                style="@style/Body"
+                android:lineSpacingExtra="3dp"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/Body"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:text="Folosește-l pe jocuri single-player. AI-ul nu face cumpărături."
+            android:textColor="@color/muted"
+            android:textSize="11sp" />
+    </LinearLayout>
+</ScrollView>
