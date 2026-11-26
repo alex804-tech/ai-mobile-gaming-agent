@@ -60,6 +60,7 @@ class GameAccessibilityService : AccessibilityService() {
 
     private fun cleanup() {
         if (instance === this) instance = null
+        held = null
         overlay?.hide()
         overlay = null
         AgentEngine.stop()
@@ -70,12 +71,78 @@ class GameAccessibilityService : AccessibilityService() {
 
     /** Execută o acțiune și AȘTEAPTĂ să se termine. Se apelează din firul AI-ului. */
     fun perform(a: Action): Boolean = when (a) {
-        is Action.Tap -> gesture(a.x, a.y, a.x + 1, a.y + 1, 60)
-        is Action.LongPress -> gesture(a.x, a.y, a.x + 1, a.y + 1, a.durationMs)
-        is Action.Swipe -> gesture(a.x1, a.y1, a.x2, a.y2, a.durationMs)
-        is Action.Key -> performGlobalAction(if (a.name == "HOME") GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK)
+        is Action.Hold -> hold(a.x, a.y)
+        is Action.MoveHeld -> moveHeld(a.x, a.y, a.durationMs)
+        is Action.Release -> releaseHold()
         is Action.Wait -> { Thread.sleep(a.ms); true }
-        is Action.Launch -> launch(a.pkg)
+        else -> {
+            releaseHold() // o atingere nouă ar anula oricum degetul ținut apăsat
+            when (a) {
+                is Action.Tap -> gesture(a.x, a.y, a.x + 1, a.y + 1, 60)
+                is Action.LongPress -> gesture(a.x, a.y, a.x + 1, a.y + 1, a.durationMs)
+                is Action.Swipe -> gesture(a.x1, a.y1, a.x2, a.y2, a.durationMs)
+                is Action.Key -> performGlobalAction(if (a.name == "HOME") GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK)
+                is Action.Launch -> launch(a.pkg)
+                else -> false
+            }
+        }
+    }
+
+    // ---------- deget ținut apăsat (gesturi continue) ----------
+    private var held: GestureDescription.StrokeDescription? = null
+    private var heldX = 0f
+    private var heldY = 0f
+    private var jitter = false
+
+    val isHolding: Boolean get() = held != null
+
+    private fun clampX(x: Float) = x.coerceIn(1f, maxX())
+    private fun clampY(y: Float) = y.coerceIn(1f, maxY())
+    private fun maxX() = (AgentEngine.screenWidth.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) - 2f
+    private fun maxY() = (AgentEngine.screenHeight.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels) - 2f
+
+    fun hold(x: Float, y: Float): Boolean {
+        if (held != null) releaseHold()
+        val cx = clampX(x)
+        val cy = clampY(y)
+        val path = Path().apply { moveTo(cx, cy); lineTo(cx, cy + 1) }
+        val stroke = GestureDescription.StrokeDescription(path, 0, 40, true)
+        val ok = dispatchSync(GestureDescription.Builder().addStroke(stroke).build(), 40, keepPassThrough = true)
+        if (ok) { held = stroke; heldX = cx; heldY = cy + 1 }
+        return ok
+    }
+
+    fun moveHeld(x: Float, y: Float, durationMs: Long): Boolean {
+        val prev = held ?: return hold(x, y)
+        val tx = clampX(x)
+        var ty = clampY(y)
+        if (kotlin.math.abs(tx - heldX) < 1f && kotlin.math.abs(ty - heldY) < 1f) {
+            jitter = !jitter
+            ty = clampY(heldY + if (jitter) 1f else -1f) // segment minim, ca degetul să rămână „viu”
+        }
+        val path = Path().apply { moveTo(heldX, heldY); lineTo(tx, ty) }
+        val next = try {
+            prev.continueStroke(path, 0, durationMs.coerceIn(10, 1000), true)
+        } catch (e: Exception) {
+            held = null
+            return hold(x, y)
+        }
+        val ok = dispatchSync(GestureDescription.Builder().addStroke(next).build(), durationMs, keepPassThrough = true)
+        if (ok) { held = next; heldX = tx; heldY = ty } else held = null
+        return ok
+    }
+
+    fun releaseHold(): Boolean {
+        val prev = held ?: return true
+        held = null
+        val path = Path().apply { moveTo(heldX, heldY); lineTo(heldX, clampY(heldY + 1)) }
+        val ok = try {
+            dispatchSync(GestureDescription.Builder().addStroke(prev.continueStroke(path, 0, 30, false)).build(), 30, keepPassThrough = false)
+        } catch (e: Exception) {
+            false
+        }
+        main.post { overlay?.setPassThrough(false) }
+        return ok
     }
 
     fun launch(pkg: String): Boolean {
@@ -89,34 +156,40 @@ class GameAccessibilityService : AccessibilityService() {
     }
 
     private fun gesture(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): Boolean {
-        val dm = resources.displayMetrics
-        val maxX = (AgentEngine.screenWidth.takeIf { it > 0 } ?: dm.widthPixels) - 1f
-        val maxY = (AgentEngine.screenHeight.takeIf { it > 0 } ?: dm.heightPixels) - 1f
         val path = Path().apply {
-            moveTo(x1.coerceIn(0f, maxX), y1.coerceIn(0f, maxY))
-            lineTo(x2.coerceIn(0f, maxX), y2.coerceIn(0f, maxY))
+            moveTo(clampX(x1), clampY(y1))
+            lineTo(clampX(x2), clampY(y2))
         }
         val stroke = GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(1, 10_000))
-        val g = GestureDescription.Builder().addStroke(stroke).build()
+        return dispatchSync(GestureDescription.Builder().addStroke(stroke).build(), durationMs, keepPassThrough = false)
+    }
+
+    /** Trimite gestul și așteaptă confirmarea. Panoul plutitor lasă atingerile să treacă prin el între timp. */
+    private fun dispatchSync(g: GestureDescription, durationMs: Long, keepPassThrough: Boolean): Boolean {
         val done = CountDownLatch(1)
         val ok = AtomicBoolean(false)
         main.post {
-            // panoul plutitor devine „transparent la atingeri” cât timp AI-ul atinge ecranul
             overlay?.setPassThrough(true)
             val sent = dispatchGesture(g, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
-                    ok.set(true); overlay?.setPassThrough(false); done.countDown()
+                    ok.set(true)
+                    if (!keepPassThrough) overlay?.setPassThrough(false)
+                    done.countDown()
                 }
 
                 override fun onCancelled(gestureDescription: GestureDescription?) {
-                    overlay?.setPassThrough(false); done.countDown()
+                    overlay?.setPassThrough(false)
+                    done.countDown()
                 }
             }, null)
             if (!sent) {
                 overlay?.setPassThrough(false); done.countDown()
             }
         }
-        done.await(durationMs + 2000, TimeUnit.MILLISECONDS)
+        try {
+            done.await(durationMs + 2000, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+        }
         return ok.get()
     }
 

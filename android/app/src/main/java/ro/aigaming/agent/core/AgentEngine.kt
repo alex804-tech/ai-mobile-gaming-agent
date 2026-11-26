@@ -208,7 +208,7 @@ object AgentEngine {
 
     private fun loop(ctx: Context, pkg: String, strategyId: String) {
         val apiKey = Settings.apiKey(ctx)
-        val sid = Strategies.resolve(strategyId, apiKey.isNotBlank())
+        val sid = Strategies.resolve(strategyId, apiKey.isNotBlank(), gameName, pkg)
         val memory = GameMemory(ctx, pkg)
         val strategy = try {
             Strategies.create(sid, GameContext(pkg, gameName), memory, apiKey, Settings.model(ctx))
@@ -233,8 +233,8 @@ object AgentEngine {
         }
 
         val threshold = 0.004f
-        val stuckLimit = if (sid == "color_target") 0 else 12
-        val stepDelay = if (sid == "color_target") 40L else 450L
+        val stuckLimit = if (!strategy.allowAntiStuck || sid == "color_target") 0 else 12
+        val stepDelay = strategy.stepDelayMs ?: if (sid == "color_target") 40L else 450L
         var current: Frame? = null
         var noChange = 0
         var outsideCount = 0
@@ -258,6 +258,7 @@ object AgentEngine {
             // ---------- 0. PAUZĂ cât timp e deschisă aplicația AI ----------
             val fg = GameAccessibilityService.currentPackage
             if (fg == ctx.packageName) {
+                svc.releaseHold()
                 if (!paused) think("Pauză: aplicația AI e deschisă. Revino în joc și continui.", "info")
                 paused = true
                 sleep(800)
@@ -271,6 +272,7 @@ object AgentEngine {
             var decision: Decision? = null
             if (outside) {
                 outsideCount++
+                svc.releaseHold()
                 if (!autoplay) {
                     if (outsideCount == 1) think("Jocul nu mai e pe ecran ($fg). Aștept să revii în joc.", "warn")
                     sleep(1000)
@@ -324,7 +326,7 @@ object AgentEngine {
             for (a in d.actions) {
                 if (stopFlag) break
                 val ok = svc.perform(a)
-                if (!a.isWait) stats.actions++
+                if (!a.isWait && a !is Action.MoveHeld) stats.actions++
                 if (a is Action.Tap || a is Action.Swipe || a is Action.LongPress) {
                     gestureFails = if (ok) 0 else gestureFails + 1
                     if (gestureFails == 5) think("Atingerile nu sunt acceptate de telefon. Verifică serviciul de accesibilitate.", "error")
@@ -357,6 +359,7 @@ object AgentEngine {
             current = next
         }
 
+        GameAccessibilityService.instance?.releaseHold()
         strategy.stop()
         memory.addTotal("actions", stats.actions.toLong())
         memory.addTotal("games", stats.games.toLong())

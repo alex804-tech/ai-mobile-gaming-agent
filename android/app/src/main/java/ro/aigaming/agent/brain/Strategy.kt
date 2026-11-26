@@ -23,6 +23,12 @@ abstract class Strategy(val ctx: GameContext, val memory: GameMemory) {
 
     abstract fun decide(frame: Frame): Decision
 
+    /** Pauza dintre pași (null = implicit). Jocurile de reflex vor pauze mici. */
+    open val stepDelayMs: Long? = null
+
+    /** Dacă bucla poate încerca „anti-blocare” (atingeri aleatoare) când ecranul nu se schimbă. */
+    open val allowAntiStuck: Boolean = true
+
     /** reward > 0 = bine, 0 = nimic, < 0 = rău. */
     open fun feedback(before: Frame, decision: Decision, after: Frame, reward: Float) {}
 
@@ -42,15 +48,23 @@ object Strategies {
         Info("explorer", "Explorer — învață prin încercare (offline)", false),
         Info("color_target", "Color Target — reflex: atinge verde, evită roșu", false),
         Info("vlm", "VLM — Claude vede ecranul și gândește", true),
+        Info("count_masters", "Count Masters — creier dedicat", false),
     )
 
-    fun resolve(id: String, hasApiKey: Boolean): String =
-        if (id == "auto") (if (hasApiKey) "vlm" else "explorer") else id
+    /** Jocuri care au un „creier” dedicat (recunoscute după nume). */
+    fun dedicatedFor(gameName: String, pkg: String): String? {
+        val n = gameName.lowercase() + " " + pkg.lowercase()
+        return if ("count master" in n || "crowdrun" in n) "count_masters" else null
+    }
+
+    fun resolve(id: String, hasApiKey: Boolean, gameName: String = "", pkg: String = ""): String =
+        if (id == "auto") (dedicatedFor(gameName, pkg) ?: if (hasApiKey) "vlm" else "explorer") else id
 
     fun create(id: String, ctx: GameContext, memory: GameMemory, apiKey: String, model: String): Strategy =
         when (id) {
             "explorer" -> ExplorerStrategy(ctx, memory)
             "color_target" -> ColorTargetStrategy(ctx, memory)
+            "count_masters" -> CountMastersStrategy(ctx, memory)
             "vlm" -> {
                 require(apiKey.isNotBlank()) { "Strategia VLM are nevoie de o cheie API Claude (o pui în aplicație)." }
                 VlmStrategy(ctx, memory, apiKey, model)

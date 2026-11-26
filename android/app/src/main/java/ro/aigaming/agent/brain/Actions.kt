@@ -8,6 +8,12 @@ sealed class Action {
     data class Key(val name: String) : Action()          // BACK sau HOME
     data class Wait(val ms: Long) : Action()
     data class Launch(val pkg: String) : Action()
+    /** Pune degetul pe ecran și îl ține apăsat (pentru jocuri „hold & move”). */
+    data class Hold(val x: Float, val y: Float) : Action()
+    /** Mută degetul ținut apăsat. */
+    data class MoveHeld(val x: Float, val y: Float, val durationMs: Long = 60) : Action()
+    /** Ridică degetul. */
+    data object Release : Action()
 
     val isWait: Boolean get() = this is Wait
 
@@ -18,6 +24,9 @@ sealed class Action {
         is Key -> "Tasta $name"
         is Wait -> "Așteaptă $ms ms"
         is Launch -> "Deschide $pkg"
+        is Hold -> "Ține degetul la (${x.toInt()}, ${y.toInt()})"
+        is MoveHeld -> "Mută degetul la (${x.toInt()}, ${y.toInt()})"
+        is Release -> "Ridică degetul"
     }
 }
 
