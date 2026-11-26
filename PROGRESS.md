@@ -13,9 +13,16 @@ Ultima actualizare: 26.11.2026
 - Versiunea PC v0.1 (`pc/`).
 - Codul aplicației Android v0.2 (`android/`): captură, gesturi, panou plutitor, 3 strategii, memorie, interfață.
 
+## 🎯 Joc-țintă: Count Masters (build-2, v0.3.0)
+- Strategia `count_masters` (brain/CountMastersStrategy.kt), aleasă automat după numele jocului.
+- Deget ținut apăsat (gesturi continue), citirea porților/mărimii cu ML Kit, ocolirea cilindrilor mov și a ferăstraielor,
+  bonus „TAP TO CHOOSE” (săgeata pe verde-închis), butoane NEXT LEVEL / CONTINUE / NO THANKS.
+- Culorile au fost calibrate pe 8 capturi reale (1080×2340, Samsung).
+- De verificat pe telefon: ține degetul? mulțimea se mișcă? citește porțile (vezi AI THINKING: „Porți: x5→… ⇒ aleg …”)?
+
 ## ⏳ În lucru / de verificat
 - [x] Prima compilare pe GitHub Actions: reușită (build-1, APK ~0,9 MB). Repo: github.com/alex804-tech/ai-mobile-gaming-agent
-- [ ] Utilizatorul instalează APK-ul și confirmă: accesibilitate ✓, captură ✓, atingerile merg în joc.
+- [x] Utilizatorul a instalat APK-ul: accesibilitate ✓ (Samsung: „Permite setări restricționate”), atingerile merg.
 - [ ] Ce 2-3 jocuri vrea utilizatorul să joace AI-ul.
 
 ## 🔜 Următorii pași
