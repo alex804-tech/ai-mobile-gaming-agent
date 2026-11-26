@@ -14,7 +14,7 @@ Ultima actualizare: 26.11.2026
 - Codul aplicației Android v0.2 (`android/`): captură, gesturi, panou plutitor, 3 strategii, memorie, interfață.
 
 ## ⏳ În lucru / de verificat
-- [ ] Prima compilare pe GitHub Actions (codul Kotlin nu a putut fi compilat local) → repar erorile, dacă apar.
+- [x] Prima compilare pe GitHub Actions: reușită (build-1, APK ~0,9 MB). Repo: github.com/alex804-tech/ai-mobile-gaming-agent
 - [ ] Utilizatorul instalează APK-ul și confirmă: accesibilitate ✓, captură ✓, atingerile merg în joc.
 - [ ] Ce 2-3 jocuri vrea utilizatorul să joace AI-ul.
 

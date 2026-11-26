@@ -12,7 +12,7 @@ Un AI care joacă singur jocuri pe telefonul Android, **direct pe telefon** (fă
 ## 📲 Instalare pe telefon
 
 1. **Descarcă APK-ul:** pe telefon, deschide pagina proiectului pe GitHub → **Releases** → cea mai nouă versiune → **AI-Gaming-Agent.apk**.
-   Link direct, mereu spre ultima versiune: `https://github.com/<utilizator>/ai-mobile-gaming-agent/releases/latest/download/AI-Gaming-Agent.apk`
+   Link direct, mereu spre ultima versiune: `https://github.com/alex804-tech/ai-mobile-gaming-agent/releases/latest/download/AI-Gaming-Agent.apk`
 2. **Instalează-l:** deschide fișierul descărcat. Dacă telefonul întreabă, permite „Instalare din surse necunoscute” pentru browser.
    Dacă apare *Play Protect*, alege „Instalează oricum”. Aplicația e a ta și nu e în Magazin Play.
 3. **Deschide „AI Gaming Agent”** și urmează cei 3 pași din cardul *PREGĂTIRE*:
