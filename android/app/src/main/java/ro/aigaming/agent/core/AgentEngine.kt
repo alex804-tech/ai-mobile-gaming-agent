@@ -14,6 +14,7 @@ import ro.aigaming.agent.control.GameAccessibilityService
 import ro.aigaming.agent.memory.GameMemory
 import ro.aigaming.agent.vision.Frame
 import ro.aigaming.agent.vision.Vision
+import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
 
@@ -27,6 +28,10 @@ object Settings {
     fun setStrategy(c: Context, v: String) = prefs(c).edit().putString("strategy", v).apply()
     fun lastGame(c: Context) = prefs(c).getString("last_game", "") ?: ""
     fun setLastGame(c: Context, v: String) = prefs(c).edit().putString("last_game", v).apply()
+    fun githubToken(c: Context) = prefs(c).getString("gh_token", "") ?: ""
+    fun setGithubToken(c: Context, v: String) = prefs(c).edit().putString("gh_token", v.trim()).apply()
+    fun githubRepo(c: Context) = prefs(c).getString("gh_repo", "alex804-tech/ai-mobile-gaming-agent") ?: "alex804-tech/ai-mobile-gaming-agent"
+    fun setGithubRepo(c: Context, v: String) = prefs(c).edit().putString("gh_repo", v.trim()).apply()
 }
 
 class Stats {
@@ -243,13 +248,15 @@ object AgentEngine {
         var lastLog = 0L
         var lastReason = ""
         var paused = false
+        var blackSince = 0L
+        var stopReason = "oprit de utilizator"
         val rnd = Random(System.nanoTime())
 
         while (!stopFlag) {
             val svc = GameAccessibilityService.instance
             val cap = ScreenCaptureService.instance
-            if (svc == null) { think("Serviciul de accesibilitate a fost oprit.", "error"); break }
-            if (cap == null) { think("Captura ecranului s-a oprit.", "error"); break }
+            if (svc == null) { think("Serviciul de accesibilitate a fost oprit.", "error"); stopReason = "serviciul de accesibilitate oprit"; break }
+            if (cap == null) { think("Captura ecranului s-a oprit.", "error"); stopReason = "captura ecranului oprită"; break }
             val frame = current ?: cap.awaitFrame(0, 1000)
             current = null
             if (frame == null) { sleep(300); continue }
@@ -266,10 +273,22 @@ object AgentEngine {
             }
             paused = false
             lastFrame = frame.bitmap
+            FlightRecorder.onFrame(frame.bitmap)
 
             // ---------- 1. DECIZIE ----------
             val outside = fg != null && fg != pkg
             var decision: Decision? = null
+            // ecran negru (de ex. o reclamă care nu se încarcă fără internet)
+            if (!outside && Vision.isBlack(frame)) {
+                if (blackSince == 0L) blackSince = SystemClock.uptimeMillis()
+                val dur = SystemClock.uptimeMillis() - blackSince
+                if (dur > 4000) {
+                    blackSince = SystemClock.uptimeMillis() - 1000 // încă o încercare peste ~3 s
+                    FlightRecorder.incident(ctx, "black_screen", "Ecran negru de ${dur / 1000}s în joc")
+                    decision = Decision(listOf(Action.Key("BACK"), Action.Wait(1500)),
+                        "Ecranul e negru de ${dur / 1000} s (probabil o reclamă blocată) — apăs BACK.", "watchdog")
+                }
+            } else blackSince = 0L
             if (outside) {
                 outsideCount++
                 svc.releaseHold()
@@ -284,7 +303,7 @@ object AgentEngine {
                     Decision(listOf(Action.Key("BACK"), Action.Wait(800)), "Am ieșit din joc ($fg) — probabil o reclamă. Apăs BACK.", "watchdog")
             } else {
                 outsideCount = 0
-                if (stuckLimit > 0 && noChange >= stuckLimit) {
+                if (decision == null && stuckLimit > 0 && noChange >= stuckLimit) {
                     val w = frame.screenWidth.toFloat()
                     val h = frame.screenHeight.toFloat()
                     val a: Action = if (rnd.nextBoolean())
@@ -302,6 +321,8 @@ object AgentEngine {
                         think("Strategia a dat eroare: ${e.message}", "error")
                         if (errors >= 5) {
                             think("Prea multe erori la rând — opresc AI-ul.", "error")
+                            stopReason = "erori repetate: ${e.message}"
+                            FlightRecorder.incident(ctx, "error", "${e.javaClass.simpleName}: ${e.message}")
                             break
                         }
                         sleep(2000)
@@ -347,6 +368,10 @@ object AgentEngine {
                 "game_over" -> stats.games++
                 "level_complete" -> { stats.games++; stats.wins++ }
             }
+            if (d.event == "hit" || d.event == "game_over") {
+                FlightRecorder.incident(ctx, d.event, d.reasoning,
+                    JSONObject().put("strategy_state", memory.strategyState(strategy.id)))
+            }
             if (!onlyWait) {
                 stats.actedSteps++
                 if (change > threshold) { stats.effective++; noChange = 0 } else noChange++
@@ -368,7 +393,9 @@ object AgentEngine {
         learned = strategy.learnedSummary()
         notes = memory.notes
         updateAllTime(memory)
-        think("STOP. ${stats.actions} acțiuni, ${stats.games} partide, ${stats.wins} victorii.", "ok")
+        think("STOP ($stopReason). ${stats.actions} acțiuni, ${stats.games} partide, ${stats.wins} victorii.", "ok")
+        FlightRecorder.incident(ctx, "session_end", "Sesiune încheiată: $stopReason",
+            JSONObject().put("strategy_state", memory.strategyState(strategy.id)))
     }
 
     private fun updateAllTime(m: GameMemory) {

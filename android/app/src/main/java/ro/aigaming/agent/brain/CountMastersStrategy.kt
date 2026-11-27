@@ -68,6 +68,19 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
     private var bestCrowd = st.optInt("best", 0)
     private var meterAdvanceMs = st.optLong("meterAdvance", 110L)
 
+    // Parametri pe care AI-ul și-i reglează singur din greșeli (salvați între sesiuni)
+    private var avoidMargin = st.optDouble("avoidMargin", 0.03).toFloat()   // distanța de siguranță față de obstacole
+    private var lookahead = st.optDouble("lookahead", 0.38).toFloat()       // cât de departe în față se uită (fracție din ecran)
+    private var hits = st.optInt("hits", 0)
+
+    // pentru detectarea „loviturilor”: mărimea mulțimii în timp + când a fost un obstacol aproape
+    private var lastCountSeen: Int? = null
+    private var lastCountTime = 0L
+    private var lastObstacleNear = 0L
+    private var lastEnemySeen = 0L
+    private var lastSubtractGate = 0L
+    private var lastObstacleKinds = ""
+
     // HSV calculat o dată pe cadru (pe imaginea mică de analiză)
     private var hH = FloatArray(0)
     private var hS = FloatArray(0)
@@ -119,6 +132,27 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         lastCrowdU = crowdU
         val half = ((crowd.right - crowd.left) / 2f / roadW).coerceIn(0.06f, 0.3f)
 
+        // --- AUTO-ÎNVĂȚARE: a scăzut armata lângă un obstacol? => ne ferim mai larg data viitoare
+        var hitNote = ""
+        var hitEvent = ""
+        if (enemyVisible(frame)) lastEnemySeen = now
+        val c = ocrCount
+        if (c != null && c != lastCountSeen) {
+            val prev = lastCountSeen
+            if (prev != null && now - lastCountTime < 2500 && c < prev * 0.85f && prev - c >= 5 &&
+                now - lastObstacleNear < 1800 && now - lastEnemySeen > 2000 && now - lastSubtractGate > 2000) {
+                hits++
+                avoidMargin = min(0.16f, avoidMargin + 0.02f)
+                lookahead = min(0.55f, lookahead + 0.03f)
+                save()
+                hitEvent = "hit"
+                hitNote = "AU: am pierdut ${prev - c} oameni la $lastObstacleKinds! Învăț: ocolesc mai larg " +
+                    "(marjă ${"%.2f".format(avoidMargin)}, privesc ${(lookahead * 100).toInt()}% înainte). "
+            }
+            lastCountSeen = c
+            lastCountTime = now
+        }
+
         // --- porți: alegem poarta cu cea mai mare armată rezultată
         val count = ocrCount ?: 10
         val gs = lastGates?.takeIf { now - it.time < 1100 }
@@ -131,6 +165,7 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
                 val scored = row.map { it to apply(it.op, it.n, count) }
                 val best = scored.maxWithOrNull(compareBy<Pair<Gate, Double>> { it.second }.thenBy { -abs(it.first.u - crowdU) })
                 if (best != null) {
+                    if (best.first.op == '-' || best.first.op == '/') lastSubtractGate = now
                     targetU = best.first.u.coerceIn(0.08f, 0.92f)
                     targetUntil = now + 1400
                     targetInfo = scored.joinToString(" | ") { "${it.first.text}→${it.second.toInt()}" } +
@@ -143,7 +178,9 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
 
         // --- obstacole: căutăm cea mai apropiată poziție liberă
         val obstacles = findObstacles(frame, crowd, h)
-        fun blocked(u: Float) = obstacles.any { u >= it.uL - half - 0.03f && u <= it.uR + half + 0.03f }
+        fun blocked(u: Float) = obstacles.any { u >= it.uL - half - avoidMargin && u <= it.uR + half + avoidMargin }
+        val near = obstacles.filter { it.y > crowd.top - h * 0.12f && crowdU >= it.uL - half && crowdU <= it.uR + half }
+        if (near.isNotEmpty()) { lastObstacleNear = now; lastObstacleKinds = near.joinToString { it.kind } }
         var avoidNote = ""
         if (obstacles.isNotEmpty() && blocked(desired)) {
             var bestU = -1f
@@ -166,6 +203,7 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         val errPx = (desired - crowdU) * roadW
         val dx = (errPx * 0.7f).coerceIn(-150f, 150f)
         val reason = buildString {
+            append(hitNote)
             append("Mulțime ≈$count. ")
             if (gateText.isNotEmpty()) append("Porți: $gateText. ")
             if (avoidNote.isNotEmpty()) append(avoidNote).append(' ')
@@ -174,16 +212,16 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         if (!holding) {
             holding = true
             fingerX = w * 0.5f; fingerY = h * 0.6f
-            return Decision(listOf(Action.Hold(fingerX, fingerY)), reason, id, 0.7f, "alergare")
+            return Decision(listOf(Action.Hold(fingerX, fingerY)), reason, id, 0.7f, "alergare", event = hitEvent)
         }
         val nx = fingerX + dx
         if (nx < w * 0.1f || nx > w * 0.9f) {
             fingerX = w * 0.5f
             return Decision(listOf(Action.Release, Action.Hold(fingerX, fingerY)),
-                "Degetul a ajuns la marginea ecranului — îl repun la mijloc. $reason", id, 0.6f, "alergare")
+                "Degetul a ajuns la marginea ecranului — îl repun la mijloc. $reason", id, 0.6f, "alergare", event = hitEvent)
         }
         fingerX = nx
-        return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 50)), reason, id, 0.75f, "alergare")
+        return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 50)), reason, id, 0.75f, "alergare", event = hitEvent)
     }
 
     private fun apply(op: Char, n: Int, c: Int): Double = when (op) {
@@ -211,7 +249,11 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
             } ?: continue
             lastButtonTap = now
             lastRaw = null // nu mai apăsăm pe baza aceleiași citiri
-            if (event == "level_complete") { levels++; save() }
+            if (event == "level_complete") {
+                levels++
+                avoidMargin = max(0.02f, avoidMargin - 0.003f) // a mers bine: relaxăm puțin
+                save()
+            }
             return Decision(
                 listOf(Action.Tap(line.box.exactCenterX(), line.box.exactCenterY())),
                 "Văd butonul „${line.text}” — îl apăs.", id, 0.9f, "meniu", event = event,
@@ -335,22 +377,27 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
 
     // ------------------------------------------------------------------ obstacole
     private fun findObstacles(f: Frame, crowd: Crowd, h: Float): List<Obstacle> {
-        val yTop = ((crowd.top - h * 0.38f) / f.scaleY).toInt().coerceAtLeast((f.height * 0.12f).toInt())
+        val yTop = ((crowd.top - h * lookahead) / f.scaleY).toInt().coerceAtLeast((f.height * 0.12f).toInt())
         val yBot = ((crowd.bottom + h * 0.02f) / f.scaleY).toInt().coerceAtMost(f.height - 1)
         if (yBot <= yTop) return emptyList()
         val w = f.width
         val purple = BooleanArray(w * f.height)
         val saw = BooleanArray(w * f.height)
+        val metal = BooleanArray(w * f.height)
         for (y in yTop..yBot) for (x in 0 until w) {
             val i = y * w + x
             val hh = hH[i]; val s = hS[i]; val v = hV[i]
             if (hh in 245f..280f && s >= 0.3f && v in 0.25f..0.75f) purple[i] = true
             else if ((hh <= 12f || hh >= 350f) && s in 0.35f..0.62f && v >= 0.85f) saw[i] = true
+            else if (hh in 190f..235f && s in 0.1f..0.42f && v in 0.18f..0.5f) metal[i] = true
         }
         val out = ArrayList<Obstacle>()
         for ((mask, kind, minArea, grow) in listOf(
-            Quad(purple, "țepi", 40, 1.0f), Quad(saw, "ferăstrău", 12, 3.2f))) {
+            Quad(purple, "țepi", 40, 1.0f), Quad(saw, "ferăstrău", 12, 3.2f), Quad(metal, "ciocan", 60, 1.2f))) {
             for (b in blobs(mask, w, f.height, minArea)) {
+                val bw = b[2] - b[0] + 1
+                val bh = b[3] - b[1] + 1
+                if (kind == "ciocan" && (bw < 6 || bh > bw * 3.5f)) continue // stâlpii porților sunt subțiri și înalți
                 val cx = (b[0] + b[2]) / 2f
                 val halfW = (b[2] - b[0] + 1) / 2f * grow
                 val edges = roadEdgesNear(f, b[3] + 2) ?: continue
@@ -555,8 +602,21 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         out[2] = mx
     }
 
+    /** Mulțime roșie (inamici) pe ecran => scăderea armatei e luptă, nu obstacol. */
+    private fun enemyVisible(f: Frame): Boolean {
+        var n = 0
+        val y1 = (f.height * 0.9f).toInt()
+        for (i in (f.width * (f.height * 0.15f).toInt()) until f.width * y1) {
+            val hh = hH[i]
+            if ((hh >= 348f || hh <= 12f) && hS[i] in 0.3f..0.62f && hV[i] in 0.5f..0.8f) n++
+        }
+        return n > 250
+    }
+
     private fun save() {
-        memory.setStrategyState(id, JSONObject().put("levels", levels).put("best", bestCrowd).put("meterAdvance", meterAdvanceMs))
+        memory.setStrategyState(id, JSONObject().put("levels", levels).put("best", bestCrowd)
+            .put("meterAdvance", meterAdvanceMs).put("avoidMargin", avoidMargin.toDouble())
+            .put("lookahead", lookahead.toDouble()).put("hits", hits))
     }
 
     override fun feedback(before: Frame, decision: Decision, after: Frame, reward: Float) {}
@@ -569,7 +629,7 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
     }
 
     override fun learnedSummary(): String =
-        "Niveluri terminate: $levels · cea mai mare armată: $bestCrowd" +
+        "Niveluri: $levels · armată maximă: $bestCrowd · lovituri: $hits · marjă ocolire ${"%.2f".format(avoidMargin)} · privire înainte ${(lookahead * 100).toInt()}%" +
             (if (ocr == null) " · ⚠ citirea textului indisponibilă" else "")
 
     override fun currentPlan(): String = targetInfo

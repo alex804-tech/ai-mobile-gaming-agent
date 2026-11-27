@@ -29,7 +29,11 @@ import android.widget.Toast
 import ro.aigaming.agent.brain.Strategies
 import ro.aigaming.agent.capture.ScreenCaptureService
 import ro.aigaming.agent.control.GameAccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.net.Uri
 import ro.aigaming.agent.core.AgentEngine
+import ro.aigaming.agent.core.FlightRecorder
 import ro.aigaming.agent.core.Settings
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -56,6 +60,7 @@ class MainActivity : Activity() {
     private lateinit var tvStats: TextView
     private lateinit var tvStrategy: TextView
     private lateinit var tvThoughts: TextView
+    private lateinit var tvReports: TextView
 
     private var apps: List<App> = emptyList()
     private val ui = Handler(Looper.getMainLooper())
@@ -85,6 +90,8 @@ class MainActivity : Activity() {
         tvStats = findViewById(R.id.tvStats)
         tvStrategy = findViewById(R.id.tvStrategy)
         tvThoughts = findViewById(R.id.tvThoughts)
+        tvReports = findViewById(R.id.tvReports)
+        setupReports()
 
         btnAcc.setOnClickListener {
             startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -113,12 +120,46 @@ class MainActivity : Activity() {
         super.onResume()
         AgentEngine.addListener(listener)
         ui.post(ticker)
+        if (Settings.githubToken(this).isNotBlank() && FlightRecorder.pending(this) > 0) FlightRecorder.uploadAsync(this)
     }
 
     override fun onPause() {
         AgentEngine.removeListener(listener)
         ui.removeCallbacks(ticker)
         super.onPause()
+    }
+
+    // ------------------------------------------------------------------ auto-îmbunătățire
+    private fun setupReports() {
+        val etGh = findViewById<EditText>(R.id.etGh)
+        if (Settings.githubToken(this).isNotBlank()) etGh.hint = "token salvat ✓"
+        findViewById<Button>(R.id.btnGh).setOnClickListener {
+            Settings.setGithubToken(this, etGh.text.toString())
+            etGh.setText("")
+            etGh.hint = if (Settings.githubToken(this).isNotBlank()) "token salvat ✓" else "github_pat_…"
+            FlightRecorder.uploadAsync(this) { msg -> runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() } }
+        }
+        findViewById<Button>(R.id.btnSend).setOnClickListener {
+            Toast.makeText(this, "Trimit…", Toast.LENGTH_SHORT).show()
+            FlightRecorder.uploadAsync(this) { msg -> runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() } }
+        }
+        findViewById<Button>(R.id.btnCopy).setOnClickListener {
+            val text = buildString {
+                append("AI Gaming Agent ${FlightRecorder.appVersion(this@MainActivity)} · ${AgentEngine.gameName} · ${AgentEngine.strategyShort}\n")
+                append(AgentEngine.learned).append("\n\n")
+                for (t in AgentEngine.thoughtsSnapshot().takeLast(60)) {
+                    append(timeFmt.format(Date(t.time))).append(" [").append(t.source).append("] ").append(t.text)
+                    if (t.actions.isNotBlank()) append(" → ").append(t.actions)
+                    append('\n')
+                }
+            }
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("jurnal AI", text))
+            Toast.makeText(this, "Jurnal copiat — îl poți lipi în chat.", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<Button>(R.id.btnUpdate).setOnClickListener {
+            val url = "https://github.com/${Settings.githubRepo(this)}/releases/latest/download/AI-Gaming-Agent.apk"
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
     }
 
     // ------------------------------------------------------------------ setări
@@ -284,6 +325,15 @@ class MainActivity : Activity() {
             sb.append("\n\n")
         }
         tvThoughts.text = if (sb.isEmpty()) "Aici apar deciziile AI-ului." else sb
+
+        // AUTO-ÎMBUNĂTĂȚIRE
+        val pend = FlightRecorder.pending(this)
+        tvReports.text = buildString {
+            append("Versiune: ${FlightRecorder.appVersion(this@MainActivity)}\n")
+            append("Rapoarte în așteptare: $pend")
+            if (Settings.githubToken(this@MainActivity).isBlank()) append("\n⚠ Adaugă tokenul GitHub ca rapoartele să ajungă automat la Claude.")
+            if (FlightRecorder.lastUploadStatus.isNotBlank()) append("\n").append(FlightRecorder.lastUploadStatus)
+        }
     }
 
     companion object {

@@ -223,6 +223,67 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- AUTO-ÎMBUNĂTĂȚIRE -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="🔁 AUTO-ÎMBUNĂTĂȚIRE (rapoarte către Claude)" />
+            <TextView
+                android:id="@+id/tvReports"
+                style="@style/Body"
+                android:textSize="13sp" />
+            <TextView
+                style="@style/Body"
+                android:layout_marginTop="8dp"
+                android:text="Token GitHub (doar pentru proiectul tău, „Contents: Read and write”)"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+                <EditText
+                    android:id="@+id/etGh"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/input_bg"
+                    android:hint="github_pat_…"
+                    android:inputType="textPassword"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:singleLine="true"
+                    android:textColor="@color/text"
+                    android:textColorHint="@color/muted"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/btnGh"
+                    style="@style/SmallBtn"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:text="Salvează" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnSend"
+                    style="@style/SmallBtn"
+                    android:text="Trimite rapoartele" />
+                <Button
+                    android:id="@+id/btnCopy"
+                    style="@style/SmallBtn"
+                    android:layout_marginStart="8dp"
+                    android:text="Copiază jurnalul" />
+            </LinearLayout>
+            <Button
+                android:id="@+id/btnUpdate"
+                style="@style/SmallBtn"
+                android:layout_marginTop="8dp"
+                android:text="⬇ Descarcă ultima versiune" />
+        </LinearLayout>
+
         <TextView
             style="@style/Body"
             android:layout_marginTop="16dp"
