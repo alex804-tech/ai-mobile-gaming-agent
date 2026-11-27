@@ -20,6 +20,15 @@ Ultima actualizare: 26.11.2026
 - Culorile au fost calibrate pe 8 capturi reale (1080×2340, Samsung).
 - De verificat pe telefon: ține degetul? mulțimea se mișcă? citește porțile (vezi AI THINKING: „Porți: x5→… ⇒ aleg …”)?
 
+## 🔁 Auto-îmbunătățire (build-3, v0.4.0)
+- Cutia neagră (core/FlightRecorder.kt): la lovituri / game over / ecran negru / erori / sfârșit de sesiune salvează
+  planșă cu ultimele cadre + jurnalul AI și le urcă pe GitHub, ramura `reports`, dosarul `reports/<data>_<tip>/`.
+  Necesită ca utilizatorul să pună în aplicație un token GitHub fine-grained (doar acest repo, Contents RW).
+- Count Masters se auto-reglează: marjă de ocolire + distanța de privire înainte cresc după fiecare „lovitură”
+  (armata scade lângă un obstacol, fără inamici sau poartă de scădere în apropiere) și scad ușor după niveluri reușite.
+- Ciocane detectate (metal gri, nu stâlpi subțiri); ecran negru >4 s => BACK.
+- PENTRU CLAUDE: analizează rapoartele cu `git fetch origin reports` sau `gh api repos/alex804-tech/ai-mobile-gaming-agent/contents/reports?ref=reports`.
+
 ## ⏳ În lucru / de verificat
 - [x] Prima compilare pe GitHub Actions: reușită (build-1, APK ~0,9 MB). Repo: github.com/alex804-tech/ai-mobile-gaming-agent
 - [x] Utilizatorul a instalat APK-ul: accesibilitate ✓ (Samsung: „Permite setări restricționate”), atingerile merg.
