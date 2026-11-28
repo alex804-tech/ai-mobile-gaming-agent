@@ -47,6 +47,15 @@ class GameAccessibilityService : AccessibilityService() {
         null
     }
 
+    /** Pentru depanare: lista ferestrelor văzute de serviciu. */
+    fun windowsDebug(): String = try {
+        windows.joinToString(" | ") { w ->
+            "t=${w.type} act=${w.isActive} foc=${w.isFocused} layer=${w.layer} pkg=${w.root?.packageName} title=${w.title}"
+        }
+    } catch (e: Exception) {
+        "eroare: ${e.message}"
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {

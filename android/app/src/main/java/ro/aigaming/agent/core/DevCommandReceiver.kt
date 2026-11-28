@@ -35,5 +35,8 @@ class DevCommandReceiver : BroadcastReceiver() {
         Log.i("AIAgent", "DEV status running=${AgentEngine.running} autoplay=${AgentEngine.autoplay} " +
             "game=${AgentEngine.gamePackage} strategy=${AgentEngine.strategyShort} steps=${s.steps} actions=${s.actions} " +
             "games=${s.games} wins=${s.wins} ready=${AgentEngine.readiness() ?: "ok"} learned=${AgentEngine.learned}")
+        val svc = ro.aigaming.agent.control.GameAccessibilityService.instance
+        Log.i("AIAgent", "DEV fg=${ro.aigaming.agent.control.GameAccessibilityService.currentPackage} " +
+            "raw=${ro.aigaming.agent.control.GameAccessibilityService.currentPackageRaw} windows=${svc?.windowsDebug()}")
     }
 }
