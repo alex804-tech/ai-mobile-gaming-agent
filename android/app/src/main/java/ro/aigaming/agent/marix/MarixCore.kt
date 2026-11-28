@@ -206,6 +206,10 @@ class MarixCore(
 
         // temporizare: dacă ceva se mișcă pe ecran, alegem momentul
         val bucket = motionBucket(screen, obs.motion)
+        val motionKnown = !screen.motionMin.isNaN() && screen.motionMax - screen.motionMin >= 10f
+        if (bucket == null && obs.motion != null && motionKnown && st.timing.isNotEmpty()) {
+            return MarixDecision.Wait("Urmăresc elementul care se mișcă…")
+        }
         if (bucket != null) {
             val target = bestTimingBucket(st)
             val waited = if (waitingSince == 0L) { waitingSince = obs.time; 0L } else obs.time - waitingSince
@@ -275,8 +279,9 @@ class MarixCore(
             val b = before[n.slot] ?: continue
             val d = n.value - b
             if (d == 0L) continue
-            // numerele mari (scor, monede) cresc = bine; scăderile = rău (logaritmic, ca 100 vs 60 să conteze)
-            r += (if (d > 0) 1.0 else -1.0) * ln(1.0 + abs(d).toDouble()) / 4.0
+            // numerele (scor, monede, diamante) cresc = bine; scad = rău. Rădăcina păstrează diferența
+            // dintre +60 și +100, dar nu lasă un număr uriaș să domine totul.
+            r += (if (d > 0) 1.0 else -1.0) * min(1.5, sqrt(abs(d).toDouble()) / 8.0)
         }
         return r.coerceIn(-1.5, 1.5)
     }

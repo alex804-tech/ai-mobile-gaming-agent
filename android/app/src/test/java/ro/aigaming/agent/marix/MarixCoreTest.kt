@@ -67,6 +67,7 @@ class MarixCoreTest {
         val first = episode(m)
         repeat(15) { episode(m) }
         val later = (1..5).map { episode(m) }
+        println("MENIU: primul episod $first acțiuni, după învățare $later")
         // la început explorează (mai multe încercări); după experiență, intră din prima
         assertTrue("primul episod ar trebui să exploreze (a avut $first acțiuni)", first >= 2)
         assertTrue("după învățare ar trebui să intre direct: $later", later.average() <= 1.4)
@@ -142,6 +143,8 @@ class MarixCoreTest {
         }
         val early = results.take(15).average()
         val late = results.takeLast(15).average()
+        println("TEMPORIZARE: primele 15 niveluri = $early diamante/nivel, ultimele 15 = $late")
+        println(m.rules().joinToString("\n"))
         assertTrue("ar trebui să obțină mai mult după învățare: la început $early, la final $late", late > early + 15)
         assertTrue("la final ar trebui să nimerească des ×5 (medie $late)", late >= 75)
         val gauge = m.screens.first { it.title == "BOSS DEFEATED" }
