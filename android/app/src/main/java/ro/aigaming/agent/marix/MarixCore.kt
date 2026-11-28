@@ -280,7 +280,8 @@ class MarixCore(
         st.q += alpha * (target - st.q)
         st.lastReward = r
         // fără niciun efect vizibil? crește „plictiseala” pentru acțiunea asta pe ecranul ăsta
-        if (!changed && numR == 0.0 && obs.outcome == 0 && !obs.gameplay) st.fruitlessStreak++ else st.fruitlessStreak = 0        p.bucket?.let { b -> st.timing.getOrPut(b) { DoubleArray(2) }.let { it[0] += 1.0; it[1] += r } }
+        if (!changed && numR == 0.0 && obs.outcome == 0 && !obs.gameplay) st.fruitlessStreak++ else st.fruitlessStreak = 0
+        p.bucket?.let { b -> st.timing.getOrPut(b) { DoubleArray(2) }.let { it[0] += 1.0; it[1] += r } }
         totalReward += r
         rewardHistory += r
         if (rewardHistory.size > 500) rewardHistory.removeAt(0)
