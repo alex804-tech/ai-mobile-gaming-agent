@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import ro.aigaming.agent.brain.Action
 import ro.aigaming.agent.core.AgentEngine
 import ro.aigaming.agent.ui.OverlayController
@@ -34,15 +35,41 @@ class GameAccessibilityService : AccessibilityService() {
         AgentEngine.notifyChanged()
     }
 
+    /**
+     * Aplicația aflată efectiv în prim-plan, citită din lista ferestrelor (sigur).
+     * Evenimentele singure nu ajung: pe Samsung, launcher-ul trimite evenimente și după ce jocul e deschis.
+     */
+    fun foregroundAppPackage(): String? = try {
+        val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        val w = apps.firstOrNull { it.isActive || it.isFocused } ?: apps.firstOrNull()
+        w?.root?.packageName?.toString()
+    } catch (e: Exception) {
+        null
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            val fg = foregroundAppPackage() ?: return
+            if (fg != packageName && !isTransient(fg) && fg != currentPackageRaw) {
+                currentPackageRaw = fg
+                AgentEngine.onForegroundChanged(this, fg)
+            } else if (fg == packageName && currentPackageRaw != packageName) {
+                currentPackageRaw = fg
+                AgentEngine.onForegroundChanged(this, fg)
+            }
+            return
+        }
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString() ?: ""
         if (pkg == packageName && !cls.startsWith(packageName)) return   // propriul panou plutitor
         if (isTransient(pkg)) return
-        if (pkg != currentPackage) {
-            currentPackage = pkg
-            AgentEngine.onForegroundChanged(this, pkg)
+        // confirmăm cu lista ferestrelor (launcher-ul Samsung trimite evenimente „fantomă”)
+        val real = foregroundAppPackage() ?: pkg
+        if (real != currentPackageRaw) {
+            currentPackageRaw = real
+            AgentEngine.onForegroundChanged(this, real)
         }
     }
 
@@ -199,8 +226,12 @@ class GameAccessibilityService : AccessibilityService() {
             private set
 
         @Volatile
-        var currentPackage: String? = null
-            private set
+        @Volatile
+        var currentPackageRaw: String? = null
+
+        /** Aplicația din prim-plan: verificată în lista ferestrelor, cu evenimentele ca rezervă. */
+        val currentPackage: String?
+            get() = instance?.foregroundAppPackage()?.takeIf { !isTransient(it) } ?: currentPackageRaw
 
         /** Ferestre care apar peste joc fără să fie „altă aplicație” (tastatură, bara de notificări). */
         fun isTransient(pkg: String) =

@@ -23,6 +23,10 @@ class DevCommandReceiver : BroadcastReceiver() {
                 Log.i("AIAgent", "DEV start -> ${err ?: "ok"}")
             }
             cmd == "stop" -> AgentEngine.stop()
+            cmd == "capture" -> context.startActivity(
+                Intent(context, ro.aigaming.agent.MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra("auto_capture", true))
             cmd == "autoplay_on" -> AgentEngine.setAutoplay(context, true)
             cmd == "autoplay_off" -> AgentEngine.setAutoplay(context, false)
             cmd.startsWith("strategy:") -> Settings.setStrategy(context, cmd.substringAfter(':'))

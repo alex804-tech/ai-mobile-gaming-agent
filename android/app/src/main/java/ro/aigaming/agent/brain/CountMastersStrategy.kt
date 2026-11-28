@@ -101,6 +101,9 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
             buttonDecision(raw, now)?.let { holding = false; return it }
         }
 
+        // 2a. „BOSS DEFEATED”: indicatorul ×2/×5/×3 cu ac oscilant + butonul GET
+        gaugeDecision(frame, now)?.let { holding = false; return it }
+
         // 2. „TAP TO CHOOSE” (bonusul de la final)
         meterDecision(frame, now, w, h)?.let { holding = false; return it }
         meterSince = 0L
@@ -260,6 +263,91 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
             )
         }
         return null
+    }
+
+    // ------------------------------------------------------------------ indicatorul cu ac (×2 / ×5 / ×3)
+    private var prevNeedle = Float.NaN
+    private var prevNeedleT = 0L
+    private var gaugeSince = 0L
+
+    /**
+     * Ecranul de după boss: un ac se mișcă stânga-dreapta peste segmentele ×2 (roșu), ×5 (verde), ×3 (galben).
+     * Apăsăm GET când acul (prezis peste ~150 ms, ca să compensăm întârzierea) e pe verde = ×5.
+     * Calibrat pe o înregistrare reală: acul baleiază ~27°…147°, segmentul verde ~58°…93°.
+     */
+    private fun gaugeDecision(f: Frame, now: Long): Decision? {
+        val w = f.width
+        val y0 = (f.height * 0.3f).toInt()
+        val y1 = (f.height * 0.75f).toInt()
+        var redYel = 0
+        var arcBottom = -1
+        for (y in y0 until y1) for (x in 0 until w) {
+            val i = y * w + x
+            val hh = hH[i]; val s = hS[i]; val v = hV[i]
+            val red = (hh <= 28f || hh >= 350f) && s > 0.6f && v > 0.75f
+            val yel = hh in 38f..58f && s > 0.55f && v > 0.8f
+            if (red || yel) { redYel++; if (y > arcBottom) arcBottom = y }
+        }
+        if (redYel < 150 || arcBottom < 0) { gaugeSince = 0L; return null }
+        // fundal închis (ecranul de recompensă), nu drumul alb din joc
+        var dark = 0
+        var k = 0
+        while (k < hV.size) { if (hV[k] < 0.3f) dark++; k += 7 }
+        if (dark < hV.size / 7 * 0.4f) { gaugeSince = 0L; return null }
+        // butucul acului: pixeli albi chiar sub arc, pe centru
+        var hx = 0f; var hy = 0f; var hn = 0
+        for (y in max(0, arcBottom - 12) until min(f.height, arcBottom + 20)) for (x in 0 until w) {
+            val i = y * w + x
+            if (hS[i] < 0.18f && hV[i] > 0.85f && abs(x - w / 2f) < w * 0.15f) { hx += x; hy += y; hn++ }
+        }
+        if (hn < 40) return null
+        hx /= hn; hy /= hn
+        val hubR = kotlin.math.sqrt(hn / Math.PI.toFloat())
+        // acul: pixeli albi la distanța 1.25–3 raze de butuc, deasupra lui
+        var ax = 0f; var ay = 0f; var an = 0
+        var gMin = 999f; var gMax = -999f
+        for (y in max(0, (hy - hubR * 9).toInt()) until min(f.height, (hy + hubR).toInt())) for (x in 0 until w) {
+            val i = y * w + x
+            val dx = x - hx; val dy = y - hy
+            val d = kotlin.math.sqrt(dx * dx + dy * dy)
+            if (hS[i] < 0.18f && hV[i] > 0.85f && d > hubR * 1.25f && d < hubR * 3f && dy < hubR * 0.5f) { ax += dx; ay += dy; an++ }
+            if (hH[i] in 95f..140f && hS[i] > 0.5f && hV[i] > 0.55f && dy < 0) {
+                val a = Math.toDegrees(kotlin.math.atan2(-dy.toDouble(), dx.toDouble())).toFloat()
+                if (a < gMin) gMin = a
+                if (a > gMax) gMax = a
+            }
+        }
+        if (an < 3 || gMax <= gMin) return null
+        if (gaugeSince == 0L) gaugeSince = now
+        val angle = Math.toDegrees(kotlin.math.atan2(-ay.toDouble(), ax.toDouble())).toFloat()
+        val vel = if (!prevNeedle.isNaN() && (now - prevNeedleT) in 1L..400L) (angle - prevNeedle) / (now - prevNeedleT) else 0f
+        prevNeedle = angle; prevNeedleT = now
+        val predicted = angle + vel * 150f
+        // butonul GET: cea mai mare zonă verde de sub butuc
+        val btn = greenButtonBelow(f, (hy + hubR * 2).toInt())
+        val tapX = btn?.first ?: f.toScreenX(hx)
+        val tapY = btn?.second ?: f.toScreenY(hy + hubR * 6)
+        val margin = (gMax - gMin) * 0.15f
+        if (predicted in (gMin + margin)..(gMax - margin) || now - gaugeSince > 9000) {
+            gaugeSince = 0L; prevNeedle = Float.NaN
+            lastButtonTap = now
+            return Decision(listOf(Action.Tap(tapX, tapY)),
+                "Indicator ×2/×5/×3: acul ajunge pe ×5 (verde, ${angle.toInt()}°→${predicted.toInt()}°) — apăs GET!",
+                id, 0.85f, "recompensă")
+        }
+        return Decision(listOf(Action.Wait(10)),
+            "Indicator: acul la ${angle.toInt()}°, aștept zona verde ${gMin.toInt()}°–${gMax.toInt()}° (×5).", id, 0.6f, "recompensă")
+    }
+
+    private fun greenButtonBelow(f: Frame, yStart: Int): Pair<Float, Float>? {
+        val w = f.width
+        val mask = BooleanArray(w * f.height)
+        for (y in yStart.coerceIn(0, f.height - 1) until f.height) for (x in 0 until w) {
+            val i = y * w + x
+            mask[i] = hH[i] in 95f..140f && hS[i] > 0.5f && hV[i] > 0.55f
+        }
+        val b = blobs(mask, w, f.height, 60).maxByOrNull { (it[2] - it[0]) * (it[3] - it[1]) } ?: return null
+        return f.toScreenX((b[0] + b[2]) / 2f) to f.toScreenY((b[1] + b[3]) / 2f)
     }
 
     // ------------------------------------------------------------------ „TAP TO CHOOSE”

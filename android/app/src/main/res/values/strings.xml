@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AI Gaming Agent</string>
-    <string name="accessibility_description">Permite AI-ului să atingă ecranul și să facă swipe în jocuri, să recunoască jocul deschis și să afișeze panoul plutitor START/STOP. Aplicația NU citește textul din alte aplicații și nu trimite date nicăieri, cu excepția capturilor trimise la Claude dacă alegi strategia VLM.</string>
+    <string name="accessibility_description">Permite AI-ului să atingă ecranul și să facă swipe în jocuri, să recunoască jocul deschis și să afișeze panoul plutitor START/STOP. Din alte aplicații citește doar NUMELE aplicației deschise (nu și textul) și nu trimite date nicăieri, cu excepția capturilor trimise la Claude dacă alegi strategia VLM.</string>
 </resources>

@@ -114,6 +114,7 @@ class MainActivity : Activity() {
         }
 
         setupSpinners()
+        handleDevIntent(intent)
 
         btnStart.setOnClickListener { startSelected() }
         btnStop.setOnClickListener { AgentEngine.stop() }
@@ -121,6 +122,16 @@ class MainActivity : Activity() {
             selectedGame()?.let { Settings.setLastGame(this, it.pkg) }
             AgentEngine.setAutoplay(this, !AgentEngine.autoplay)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleDevIntent(intent)
+    }
+
+    /** Pornire automată a capturii (comanda de dezvoltare „capture” prin ADB). */
+    private fun handleDevIntent(i: Intent?) {
+        if (i?.getBooleanExtra("auto_capture", false) == true && ScreenCaptureService.instance == null) requestCapture()
     }
 
     override fun onResume() {
