@@ -113,6 +113,7 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         val w = frame.screenWidth.toFloat()
         val h = frame.screenHeight.toFloat()
         if (fingerY == 0f) { fingerX = w * 0.5f; fingerY = h * 0.6f }
+        val raw = lastRaw?.takeIf { now - it.time < 1500 }
 
         if (!useMarix) {
             // 1. butoane de meniu (NEXT LEVEL, CONTINUE...) — reguli scrise de mână (rezervă)
