@@ -170,11 +170,14 @@ class MarixCoreTest {
             val shown = if (frames % 7 == 3) coins * 10 + 4 else coins
             val obs = MarixObservation(t, hash, setOf("NIVEL", "TERMINAT", "DEPARTE"),
                 listOf(cand("NIVEL TERMINAT", 540f, 460f), cand("x4", 540f, 320f), cand("MAI DEPARTE", 540f, 1700f)),
-                numbers = listOf(NumberReading("9:1", shown)), title = "NIVEL TERMINAT")
+                numbers = listOf(NumberReading("9:1", shown)), title = "NIVEL TERMINAT",
+                outcome = 1) // „victorie” vizibilă pe ecran tot timpul, ca „LEVEL COMPLETED”
             val d = m.step(obs)
             if (d is MarixDecision.Act) {
                 actions++
-                if (d.candidate.label == "MAI DEPARTE" || (titleWorks && d.candidate.label == "NIVEL TERMINAT")) {
+                // titleWorks: „versiunea veche” a jocului, unde DOAR titlul ducea mai departe
+                val advances = if (titleWorks) d.candidate.label == "NIVEL TERMINAT" else d.candidate.label == "MAI DEPARTE"
+                if (advances) {
                     m.step(MarixObservation(t + 150, 0L, emptySet(), emptyList(), gameplay = true))
                     return actions
                 }
@@ -200,6 +203,9 @@ class MarixCoreTest {
     fun adaptsWhenWhatWorkedStopsWorking() {
         val m = MarixCore()
         repeat(15) { completedEpisode(m, titleWorks = true) }
+        val before = (1..3).map { completedEpisode(m, titleWorks = true) }
+        println("ADAPTARE înainte de schimbare: $before")
+        assertTrue("în versiunea veche ar fi trebuit să învețe titlul: $before", before.average() <= 1.4)
         val after = (1..8).map { completedEpisode(m, titleWorks = false) }
         println("ADAPTARE după schimbare: $after")
         assertTrue("ar trebui să nu se blocheze: $after", after.all { it <= 12 })

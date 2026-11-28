@@ -98,7 +98,7 @@ class MarixCore(
 
     // acțiunea în curs de evaluare
     private class Pending(val screen: ScreenNode, val stat: ActionStat, val time: Long, val bucket: Int?,
-                          var numbers: Map<String, Long>, val noisy: Boolean)
+                          var numbers: Map<String, Long>, val noisy: Boolean, val outcomeBefore: Int)
     private var pending: Pending? = null
     private var lastScreen: ScreenNode? = null
     private var screenSince = 0L
@@ -244,7 +244,7 @@ class MarixCore(
             }
         }
         waitingSince = 0L
-        pending = Pending(screen, st, obs.time, bucket, nums, noisy = animating)
+        pending = Pending(screen, st, obs.time, bucket, nums, noisy = animating, outcomeBefore = obs.outcome)
         decisions++
         val why = when {
             st.n == 0 -> "încerc ceva nou"
@@ -262,16 +262,18 @@ class MarixCore(
             jaccard(screen.tokens, p.screen.tokens) < 0.7)
         // dacă numerele creșteau deja singure înainte de acțiune și ecranul a rămas același, nu e meritul ei
         val numR = if (p.noisy && !changed) 0.0 else numericReward(p.numbers, stableNumbers)
+        // victoria/înfrângerea contează doar dacă a APĂRUT după acțiune (nu dacă era deja pe ecran)
+        val outcome = if (obs.outcome != p.outcomeBefore) obs.outcome else 0
         // așteptăm un rezultat: schimbare de ecran, numere, sau 2,5 s fără efect
-        if (!changed && numR == 0.0 && obs.outcome == 0 && !obs.gameplay && dt < 1500) return
+        if (!changed && numR == 0.0 && outcome == 0 && !obs.gameplay && dt < 1500) return
 
         var r = numR - stepCost                          // fiecare acțiune „costă” timp
-        if (obs.outcome > 0) r += 2.0
-        if (obs.outcome < 0) r -= 1.0
+        if (outcome > 0) r += 2.0
+        if (outcome < 0) r -= 1.0
         if (obs.gameplay) r += 1.0                      // am ajuns înapoi în joc = progres
         if (isNew) r += 0.3                              // curiozitate: ecran nou
         if (changed && !isNew) r += 0.05
-        if (!changed && numR == 0.0 && obs.outcome == 0 && !obs.gameplay) r -= 0.25 // nu s-a întâmplat nimic
+        if (!changed && numR == 0.0 && outcome == 0 && !obs.gameplay) r -= 0.25 // nu s-a întâmplat nimic
 
         val nextBest = if (changed) screen.actions.values.maxOfOrNull { it.q } ?: 0.0 else 0.0
         val target = r + (if (changed && !obs.gameplay) gamma * nextBest else 0.0)
@@ -280,7 +282,7 @@ class MarixCore(
         st.q += alpha * (target - st.q)
         st.lastReward = r
         // fără niciun efect vizibil? crește „plictiseala” pentru acțiunea asta pe ecranul ăsta
-        if (!changed && numR == 0.0 && obs.outcome == 0 && !obs.gameplay) st.fruitlessStreak++ else st.fruitlessStreak = 0
+        if (!changed && numR == 0.0 && outcome == 0 && !obs.gameplay) st.fruitlessStreak++ else st.fruitlessStreak = 0
         p.bucket?.let { b -> st.timing.getOrPut(b) { DoubleArray(2) }.let { it[0] += 1.0; it[1] += r } }
         totalReward += r
         rewardHistory += r
