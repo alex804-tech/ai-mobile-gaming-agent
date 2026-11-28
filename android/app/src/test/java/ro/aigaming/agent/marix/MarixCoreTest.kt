@@ -151,4 +151,44 @@ class MarixCoreTest {
         assertNotNull(gauge.actions["t:GET"])
         assertTrue(m.rules().joinToString("\n"), m.rules().any { it.contains("DOAR CÂND") })
     }
+
+    // ---------------------------------------------------------------- numere care urcă singure
+    /**
+     * Ca în Count Masters după nivel: monedele se numără singure ~5 s, oricând. Titlul „NIVEL TERMINAT”
+     * și „x4” nu fac nimic; doar „MAI DEPARTE” continuă. MARIX nu trebuie să creadă că titlul aduce monede.
+     */
+    private fun completedEpisode(m: MarixCore): Int {
+        var t = 100_000L * (1 + Random.nextInt(1000))
+        var coins = 100L
+        var actions = 0
+        var frames = 0
+        while (frames < 80) {
+            t += 150; frames++
+            if (frames <= 33) coins += 7 // se numără singure ~5 s
+            val obs = MarixObservation(t, 0x3C3C5A5AL, setOf("NIVEL", "TERMINAT", "DEPARTE"),
+                listOf(cand("NIVEL TERMINAT", 540f, 460f), cand("x4", 540f, 320f), cand("MAI DEPARTE", 540f, 1700f)),
+                numbers = listOf(NumberReading("9:1", coins)), title = "NIVEL TERMINAT")
+            val d = m.step(obs)
+            if (d is MarixDecision.Act) {
+                actions++
+                if (d.candidate.label == "MAI DEPARTE") {
+                    m.step(MarixObservation(t + 150, 0L, emptySet(), emptyList(), gameplay = true))
+                    return actions
+                }
+            }
+        }
+        return actions
+    }
+
+    @Test
+    fun ignoresNumbersThatCountUpByThemselves() {
+        val m = MarixCore()
+        val first = completedEpisode(m)
+        repeat(12) { completedEpisode(m) }
+        val later = (1..5).map { completedEpisode(m) }
+        println("NUMĂRĂTOARE: primul episod $first acțiuni, după învățare $later")
+        println(m.rules().joinToString("\n"))
+        assertTrue("după învățare ar trebui să apese direct MAI DEPARTE: $later", later.average() <= 1.4)
+        assertTrue(m.rules().joinToString("\n"), m.rules().any { it.contains("MAI DEPARTE") })
+    }
 }

@@ -96,12 +96,15 @@ class MarixCore(
 
     // acțiunea în curs de evaluare
     private class Pending(val screen: ScreenNode, val stat: ActionStat, val time: Long, val bucket: Int?,
-                          var numbers: Map<String, Long>)
+                          var numbers: Map<String, Long>, val noisy: Boolean)
     private var pending: Pending? = null
     private var lastScreen: ScreenNode? = null
     private var screenSince = 0L
     private var waitingSince = 0L
     private var prevMotion: MarixObservation.Motion? = null
+    // numere care se schimbă singure (animație de numărare) — nu sunt meritul acțiunii
+    private var prevNumbers: Map<String, Long> = emptyMap()
+    private var numbersChangedAt = 0L
 
     // statistici (dovada progresului)
     var totalReward = 0.0
@@ -113,7 +116,8 @@ class MarixCore(
 
     // recompensa numerică poate veni cu întârziere (diamantele „se numără” pe ecranul următor):
     // ținem minte ultima acțiune și îi mai dăm credit câteva secunde
-    private class Resolved(val stat: ActionStat, val bucket: Int?, val numbers: Map<String, Long>, val time: Long, var credited: Double)
+    private class Resolved(val stat: ActionStat, val bucket: Int?, val numbers: Map<String, Long>, val time: Long, var credited: Double,
+                           val noisy: Boolean)
     private var lastResolved: Resolved? = null
 
     companion object {
@@ -178,6 +182,9 @@ class MarixCore(
     fun step(obs: MarixObservation): MarixDecision? {
         val (screen, isNew) = if (obs.gameplay) gameplayNode to false else identify(obs)
         if (screen !== lastScreen) { screenSince = obs.time; waitingSince = 0L }
+        val nums = obs.numbers.associate { it.slot to it.value }
+        if (nums.any { (k, v) -> prevNumbers[k].let { it != null && it != v } }) numbersChangedAt = obs.time
+        prevNumbers = nums
         screen.visits++
         if (obs.gameplay) screen.gameplayHits++
 
@@ -191,7 +198,15 @@ class MarixCore(
         // candidații siguri
         val cands = obs.candidates.filter { !isForbidden(it.label) }
         if (cands.isEmpty()) return MarixDecision.Wait("Nu văd nimic de apăsat — observ.")
-        for (c in cands) screen.actions.getOrPut(c.key) { ActionStat(c.key, c.label, priorFor(c)) }.label = c.label
+        for (c in cands) screen.actions.getOrPut(c.key) {
+            // titlul ecranului e rar un buton
+            val titlePenalty = if (c.kind == Candidate.Kind.TEXT && obs.title.isNotBlank() && c.label == obs.title && !GOOD_WORDS.contains(c.label.uppercase())) 0.2 else 0.0
+            ActionStat(c.key, c.label, priorFor(c) - titlePenalty)
+        }.label = c.label
+
+        // numerele încă se numără singure: aștept să se termine (adesea apare apoi butonul)
+        val animating = numbersChangedAt != 0L && obs.time - numbersChangedAt < 700
+        if (animating && obs.time - screenSince < 3000) return MarixDecision.Wait("Aștept să se termine numărătoarea…")
 
         // alegerea acțiunii: valoarea învățată + încrederea + curiozitate (UCB)
         val totalN = cands.sumOf { screen.actions[it.key]!!.n } + 1
@@ -218,7 +233,7 @@ class MarixCore(
             }
         }
         waitingSince = 0L
-        pending = Pending(screen, st, obs.time, bucket, obs.numbers.associate { it.slot to it.value })
+        pending = Pending(screen, st, obs.time, bucket, nums, noisy = animating)
         decisions++
         val why = when {
             st.n == 0 -> "încerc ceva nou"
@@ -232,7 +247,8 @@ class MarixCore(
         val p = pending ?: return
         val dt = obs.time - p.time
         val changed = screen !== p.screen
-        val numR = numericReward(p.numbers, obs.numbers)
+        // dacă numerele creșteau deja singure înainte de acțiune și ecranul a rămas același, nu e meritul ei
+        val numR = if (p.noisy && !changed) 0.0 else numericReward(p.numbers, obs.numbers)
         // așteptăm un rezultat: schimbare de ecran, numere, sau 2,5 s fără efect
         if (!changed && numR == 0.0 && obs.outcome == 0 && !obs.gameplay && dt < 1500) return
 
@@ -255,13 +271,13 @@ class MarixCore(
         rewardHistory += r
         if (rewardHistory.size > 500) rewardHistory.removeAt(0)
         noteLesson(p.screen, st, r)
-        lastResolved = Resolved(st, p.bucket, p.numbers, p.time, numR)
+        lastResolved = Resolved(st, p.bucket, p.numbers, p.time, numR, p.noisy)
         pending = null
     }
 
     private fun lateCredit(obs: MarixObservation) {
         val lr = lastResolved ?: return
-        if (obs.time - lr.time > 6000) { lastResolved = null; return }
+        if (obs.time - lr.time > 6000 || lr.noisy) { lastResolved = null; return }
         val total = numericReward(lr.numbers, obs.numbers)
         val extra = total - lr.credited
         if (abs(extra) < 0.05) return
