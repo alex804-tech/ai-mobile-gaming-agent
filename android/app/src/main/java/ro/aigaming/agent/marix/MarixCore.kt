@@ -206,13 +206,13 @@ class MarixCore(
 
         // temporizare: dacă ceva se mișcă pe ecran, alegem momentul
         val bucket = motionBucket(screen, obs.motion)
-        val motionKnown = !screen.motionMin.isNaN() && screen.motionMax - screen.motionMin >= 10f
-        if (bucket == null && obs.motion != null && motionKnown && st.timing.isNotEmpty()) {
+        val waited = if (waitingSince == 0L) { waitingSince = obs.time; 0L } else obs.time - waitingSince
+        if (bucket == null && obs.motion != null && waited < 1500) {
+            // ceva se mișcă: întâi aflu unde și încotro, ca să pot învăța momentul potrivit
             return MarixDecision.Wait("Urmăresc elementul care se mișcă…")
         }
         if (bucket != null) {
             val target = bestTimingBucket(st)
-            val waited = if (waitingSince == 0L) { waitingSince = obs.time; 0L } else obs.time - waitingSince
             if (target != null && bucket != target && waited < 6000) {
                 return MarixDecision.Wait("Aștept momentul bun pentru „${bestC.label}” (poziția $target; acum $bucket).")
             }
