@@ -34,6 +34,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Comenzi de dezvoltare prin ADB (doar ADB are permisiunea DUMP) -->
+        <receiver
+            android:name=".core.DevCommandReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="ro.aigaming.agent.DEV" />
+            </intent-filter>
+        </receiver>
+
         <!-- OCHII: captura ecranului (MediaProjection) -->
         <service
             android:name=".capture.ScreenCaptureService"

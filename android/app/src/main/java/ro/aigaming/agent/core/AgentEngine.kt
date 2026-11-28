@@ -119,6 +119,8 @@ object AgentEngine {
 
     fun think(text: String, kind: String = "info", source: String = "", actions: String = "",
               state: String = "", confidence: Float = -1f) {
+        android.util.Log.i("AIAgent", "[$kind/$source] $text" + (if (actions.isNotBlank()) " -> $actions" else "") +
+            (if (state.isNotBlank()) " {$state}" else ""))
         synchronized(thoughts) {
             thoughts.addLast(Thought(System.currentTimeMillis(), kind, text, source, actions, state, confidence))
             while (thoughts.size > 200) thoughts.removeFirst()

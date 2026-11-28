@@ -98,6 +98,13 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Caută „AI Gaming Agent” în listă și activează-l.", Toast.LENGTH_LONG).show()
         }
         btnCap.setOnClickListener { requestCapture() }
+        // Android 15+ ascunde din capturi ferestrele cu câmpuri de parolă => aplicația apărea neagră
+        // cât timp AI-ul captura ecranul. Textul e oricum mascat cu puncte.
+        if (Build.VERSION.SDK_INT >= 35) {
+            for (id in intArrayOf(R.id.etKey, R.id.etGh)) {
+                findViewById<View>(id).setContentSensitivity(View.CONTENT_SENSITIVITY_NOT_SENSITIVE)
+            }
+        }
         if (Settings.apiKey(this).isNotBlank()) etKey.hint = "cheie salvată ✓ (scrie alta ca s-o schimbi)"
         findViewById<Button>(R.id.btnKey).setOnClickListener {
             Settings.setApiKey(this, etKey.text.toString())

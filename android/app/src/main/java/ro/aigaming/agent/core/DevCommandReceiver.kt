@@ -1,0 +1,35 @@
+package ro.aigaming.agent.core
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+
+/**
+ * Comenzi de dezvoltare prin ADB (folosite de Claude în timpul testelor pe laptop).
+ * Protejat cu permisiunea DUMP: doar ADB/sistemul o au, nicio aplicație obișnuită nu poate trimite comenzi.
+ *
+ *   adb shell am broadcast -a ro.aigaming.agent.DEV -n ro.aigaming.agent/.core.DevCommandReceiver --es cmd start
+ *   cmd = start | stop | autoplay_on | autoplay_off | status | strategy:<id>
+ */
+class DevCommandReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val cmd = intent.getStringExtra("cmd") ?: "status"
+        val pkg = intent.getStringExtra("pkg")
+        when {
+            cmd == "start" -> {
+                val err = if (pkg != null) AgentEngine.start(context, pkg, Settings.strategy(context))
+                else { AgentEngine.startFromOverlay(context); null }
+                Log.i("AIAgent", "DEV start -> ${err ?: "ok"}")
+            }
+            cmd == "stop" -> AgentEngine.stop()
+            cmd == "autoplay_on" -> AgentEngine.setAutoplay(context, true)
+            cmd == "autoplay_off" -> AgentEngine.setAutoplay(context, false)
+            cmd.startsWith("strategy:") -> Settings.setStrategy(context, cmd.substringAfter(':'))
+        }
+        val s = AgentEngine.stats
+        Log.i("AIAgent", "DEV status running=${AgentEngine.running} autoplay=${AgentEngine.autoplay} " +
+            "game=${AgentEngine.gamePackage} strategy=${AgentEngine.strategyShort} steps=${s.steps} actions=${s.actions} " +
+            "games=${s.games} wins=${s.wins} ready=${AgentEngine.readiness() ?: "ok"} learned=${AgentEngine.learned}")
+    }
+}
