@@ -47,3 +47,11 @@ Ultima actualizare: 26.11.2026
   regulă învățată „GET DOAR CÂND elementul mobil e în poziția 4/6 ↓”.
 - Fix: MARIX observă elementul mobil până la 1.5 s înainte de prima atingere (altfel nu învăța momentul).
 - Următorul pas: comanda 028_marix (instalare + sesiune scurtă 25 s) — telefonul era deconectat de la USB.
+
+## 2026-11-28 — MARIX 0.5.3 pe telefon (sesiunea 032)
+- Bucla „apasă titlul LEVEL COMPLETED” (950+ apăsări) avea cauza: victoria vizibilă pe ecran dădea +2 la fiecare acțiune.
+  Fix: outcome premiat doar când APARE după acțiune; numere stabile 2 cadre; identitate ecran după text; plictiseală.
+- Pe telefon, cu memoria veche păstrată: după 2 apăsări Q a scăzut 1,90 → 1,11 și MARIX a încercat singur „NEXT LEVEL”;
+  pe „LEVEL FAILED” a ales singur „TRY AGAIN”.
+- Rămas: ecranele de tranziție fără text (luptă/final) creează multe noduri vizuale noi („ecran 30…49”) — de tratat ca joc.
+- Instalare: APK cu versiune în nume (AI-Gaming-Agent-053.apk) + `adb wait-for-device`; sesiunile se termină cu `stop`.
