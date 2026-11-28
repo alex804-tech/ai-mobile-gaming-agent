@@ -40,3 +40,10 @@ Ultima actualizare: 26.11.2026
 3. Strategie hibridă: Claude face planul, viziunea rapidă execută (pentru jocuri de reflex).
 4. Învățare din demonstrații: înregistrăm cum joci tu → AI-ul te imită.
 5. Model mic pe telefon (TensorFlow Lite) pentru jocurile alese.
+
+
+## 2026-11-28 — MARIX v0.5.0 (build-12)
+- MarixCoreTest: 4/4 trec. Meniu: 4 acțiuni → 1 după învățare. Temporizare: 76 → 96 diamante/nivel,
+  regulă învățată „GET DOAR CÂND elementul mobil e în poziția 4/6 ↓”.
+- Fix: MARIX observă elementul mobil până la 1.5 s înainte de prima atingere (altfel nu învăța momentul).
+- Următorul pas: comanda 028_marix (instalare + sesiune scurtă 25 s) — telefonul era deconectat de la USB.
