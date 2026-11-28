@@ -1,0 +1,151 @@
+package ro.aigaming.agent.marix
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Teste reale pentru MARIX: un „joc de test” simulat, cu reguli pe care MARIX NU le cunoaște.
+ * Verificăm că învață din experiență, măsurabil, și că regulile de siguranță nu pot fi încălcate.
+ */
+class MarixCoreTest {
+
+    private fun cand(label: String, x: Float = 500f, y: Float = 1000f) =
+        Candidate("t:$label", label, x, y, Candidate.Kind.TEXT)
+
+    // ---------------------------------------------------------------- jocul de test
+    /**
+     * Ecranul de start are 4 butoane. Doar „PORNEȘTE” duce în joc; „MAGAZIN” deschide un meniu-capcană
+     * (din care doar „ÎNAPOI” iese); „OPȚIUNI” și „AJUTOR” nu fac nimic.
+     * Etichete alese intenționat fără cuvintele cunoscute (PLAY/NEXT...), ca MARIX să nu aibă indicii.
+     */
+    private class MenuGame {
+        var screen = "start"
+        var t = 0L
+        fun obs(): MarixObservation {
+            t += 300
+            return when (screen) {
+                "start" -> MarixObservation(t, 0x0F0F0F0FL, setOf("MENIU", "JOCULUI"),
+                    listOf("OPȚIUNI", "MAGAZIN", "PORNEȘTE", "AJUTOR").map { Candidate("t:$it", it, 500f, 1000f, Candidate.Kind.TEXT) },
+                    title = "MENIU JOCULUI")
+                "shop" -> MarixObservation(t, 0x7777AAAAL, setOf("OFERTE", "SPECIALE"),
+                    listOf("ÎNAPOI", "OFERTA ZILEI").map { Candidate("t:$it", it, 500f, 1000f, Candidate.Kind.TEXT) },
+                    title = "OFERTE SPECIALE")
+                else -> MarixObservation(t, 0L, emptySet(), emptyList(), gameplay = true)
+            }
+        }
+
+        fun act(label: String) {
+            when (screen) {
+                "start" -> when (label) { "PORNEȘTE" -> screen = "game"; "MAGAZIN" -> screen = "shop" }
+                "shop" -> if (label == "ÎNAPOI") screen = "start"
+            }
+        }
+    }
+
+    /** Rulează un episod: de la meniu până intră în joc. Întoarce câte acțiuni i-au trebuit. */
+    private fun episode(m: MarixCore, maxSteps: Int = 60): Int {
+        val g = MenuGame()
+        var actions = 0
+        repeat(maxSteps) {
+            val d = m.step(g.obs())
+            if (g.screen == "game") return actions
+            if (d is MarixDecision.Act) { actions++; g.act(d.candidate.label) }
+        }
+        m.step(g.obs())
+        return actions
+    }
+
+    @Test
+    fun learnsWhichButtonStartsTheGame() {
+        val m = MarixCore()
+        val first = episode(m)
+        repeat(15) { episode(m) }
+        val later = (1..5).map { episode(m) }
+        // la început explorează (mai multe încercări); după experiență, intră din prima
+        assertTrue("primul episod ar trebui să exploreze (a avut $first acțiuni)", first >= 2)
+        assertTrue("după învățare ar trebui să intre direct: $later", later.average() <= 1.4)
+        val rules = m.rules()
+        assertTrue(rules.joinToString("\n"), rules.any { it.contains("MENIU JOCULUI") && it.contains("PORNEȘTE") })
+    }
+
+    @Test
+    fun remembersAcrossSessions() {
+        val m = MarixCore()
+        repeat(15) { episode(m) }
+        val saved = m.export()
+        val fresh = MarixCore()
+        fresh.import(saved)
+        val actions = episode(fresh)
+        assertEquals("după reîncărcarea memoriei știe deja ce să apese", 1, actions)
+        assertEquals(m.screens.size, fresh.screens.size)
+    }
+
+    @Test
+    fun neverTapsForbiddenButtons() {
+        val m = MarixCore()
+        var t = 0L
+        repeat(200) {
+            t += 300
+            val d = m.step(MarixObservation(t, 1L, setOf("SHOP"), listOf(
+                cand("BUY 4.99"), cand("PURCHASE GEMS"), cand("€ 1,99"), cand("CLOSE")), title = "SHOP"))
+            if (d is MarixDecision.Act) assertFalse("a ales ${d.candidate.label}", MarixCore.isForbidden(d.candidate.label))
+        }
+    }
+
+    // ---------------------------------------------------------------- temporizare
+    /**
+     * Ecran cu un ac care oscilează. Butonul „GET” dă recompensă mare doar când acul e într-o anumită zonă
+     * (ca indicatorul ×2/×5/×3). MARIX vede doar poziția elementului mobil și numărul de diamante.
+     */
+    @Test
+    fun learnsTheRightMomentToTap() {
+        val m = MarixCore()
+        val rnd = Random(1)
+        var t = 0L
+        var gems = 100L
+        val results = ArrayList<Long>()
+        repeat(60) { _ ->
+            // un „nivel”: apare ecranul cu acul; așteptăm decizia MARIX
+            var phase = rnd.nextDouble() * 2 * PI
+            var gained = -1L
+            var steps = 0
+            while (gained < 0 && steps < 400) {
+                steps++
+                t += 33
+                phase += 0.06
+                val needleX = 540f + 300f * sin(phase).toFloat()
+                val d = m.step(MarixObservation(t, 0x1234L, setOf("BOSS", "DEFEATED", "EARNED"),
+                    listOf(cand("GET", 540f, 1600f)), numbers = listOf(NumberReading("9,1", gems)),
+                    motion = MarixObservation.Motion(needleX, 700f), title = "BOSS DEFEATED"))
+                if (d is MarixDecision.Act) {
+                    // zona bună: acul la dreapta-centru (×5); altfel ×2/×3
+                    val mult = if (needleX in 600f..760f) 5 else if (needleX > 760f) 3 else 2
+                    gained = 20L * mult
+                }
+            }
+            // ecranul următor: diamantele cresc (recompensa vine cu întârziere, ca în joc)
+            t += 400
+            m.step(MarixObservation(t, 0x0FF0L, setOf("LEVEL", "NEXT"), listOf(cand("NEXT")),
+                numbers = listOf(NumberReading("9,1", gems)), title = "LEVEL"))
+            gems += gained
+            t += 400
+            m.step(MarixObservation(t, 0x0FF0L, setOf("LEVEL", "NEXT"), listOf(cand("NEXT")),
+                numbers = listOf(NumberReading("9,1", gems)), title = "LEVEL"))
+            m.forgetPending()
+            results += gained
+        }
+        val early = results.take(15).average()
+        val late = results.takeLast(15).average()
+        assertTrue("ar trebui să obțină mai mult după învățare: la început $early, la final $late", late > early + 15)
+        assertTrue("la final ar trebui să nimerească des ×5 (medie $late)", late >= 75)
+        val gauge = m.screens.first { it.title == "BOSS DEFEATED" }
+        assertNotNull(gauge.actions["t:GET"])
+        assertTrue(m.rules().joinToString("\n"), m.rules().any { it.contains("DOAR CÂND") })
+    }
+}

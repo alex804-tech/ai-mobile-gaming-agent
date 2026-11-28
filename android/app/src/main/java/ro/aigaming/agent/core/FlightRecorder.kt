@@ -85,6 +85,7 @@ object FlightRecorder {
                 .put("package", AgentEngine.gamePackage ?: "")
                 .put("strategy", AgentEngine.strategyShort)
                 .put("learned", AgentEngine.learned)
+                .put("marix_rules", JSONArray(AgentEngine.rules))
                 .put("stats", JSONObject()
                     .put("runtime_s", AgentEngine.stats.runtimeSec)
                     .put("steps", AgentEngine.stats.steps)

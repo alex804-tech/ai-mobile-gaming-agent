@@ -4,7 +4,13 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.SystemClock
 import org.json.JSONObject
+import ro.aigaming.agent.control.GameAccessibilityService
+import ro.aigaming.agent.marix.Candidate
+import ro.aigaming.agent.marix.MarixCore
+import ro.aigaming.agent.marix.MarixDecision
+import ro.aigaming.agent.marix.MarixPerception
 import ro.aigaming.agent.memory.GameMemory
+import ro.aigaming.agent.vision.Vision
 import ro.aigaming.agent.vision.Frame
 import ro.aigaming.agent.vision.Ocr
 import ro.aigaming.agent.vision.OcrWord
@@ -81,6 +87,19 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
     private var lastSubtractGate = 0L
     private var lastObstacleKinds = ""
 
+    // ███ MARIX: meniurile, butoanele noi, recompensele și temporizarea le ÎNVAȚĂ singur.
+    // (regulile vechi, scrise de mână, rămân doar ca rezervă dacă MARIX e oprit)
+    private val useMarix = memory.strategyState(id).optBoolean("useMarix", true)
+    private val marix = MarixCore().also { m ->
+        memory.strategyState("marix").optString("data").takeIf { it.isNotBlank() }?.let { runCatching { m.import(it) } }
+    }
+    private val marixEyes = MarixPerception()
+    private var lastMarixAct = 0L
+    private var noCrowdSince = 0L
+    private var marixHolding = false
+    private var lastOutcomeTitle = ""
+    private var lastSavedDecisions = -1
+
     // HSV calculat o dată pe cadru (pe imaginea mică de analiză)
     private var hH = FloatArray(0)
     private var hS = FloatArray(0)
@@ -95,19 +114,16 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         val h = frame.screenHeight.toFloat()
         if (fingerY == 0f) { fingerX = w * 0.5f; fingerY = h * 0.6f }
 
-        // 1. butoane de meniu (NEXT LEVEL, CONTINUE...)
-        val raw = lastRaw?.takeIf { now - it.time < 1500 }
-        if (raw != null && now - lastButtonTap > 1800) {
-            buttonDecision(raw, now)?.let { holding = false; return it }
+        if (!useMarix) {
+            // 1. butoane de meniu (NEXT LEVEL, CONTINUE...) — reguli scrise de mână (rezervă)
+            if (raw != null && now - lastButtonTap > 1800) {
+                buttonDecision(raw, now)?.let { holding = false; return it }
+            }
+            if (raw != null && now - lastButtonTap > 1500) {
+                islandDecision(frame, raw, now)?.let { holding = false; return it }
+            }
+            gaugeDecision(frame, now)?.let { holding = false; return it }
         }
-
-        // 1b. insula (meta-jocul de construcție) și invitația „GO TO ISLAND”
-        if (raw != null && now - lastButtonTap > 1500) {
-            islandDecision(frame, raw, now)?.let { holding = false; return it }
-        }
-
-        // 2a. „BOSS DEFEATED”: indicatorul ×2/×5/×3 cu ac oscilant + butonul GET
-        gaugeDecision(frame, now)?.let { holding = false; return it }
 
         // 2. „TAP TO CHOOSE” (bonusul de la final)
         meterDecision(frame, now, w, h)?.let { holding = false; return it }
@@ -115,6 +131,18 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
 
         // 3. alergare
         val crowd = findCrowd(frame)
+        if (useMarix) {
+            if (crowd != null) {
+                noCrowdSince = 0L
+                marixHolding = false
+                marixEyes.reset()
+                lastOutcomeTitle = ""
+                marix.step(ro.aigaming.agent.marix.MarixObservation(now, 0L, emptySet(), emptyList(), gameplay = true)) // „am ajuns în joc” => recompensă
+            } else {
+                if (noCrowdSince == 0L) noCrowdSince = now
+                marixDecision(frame, raw, now, w, h)?.let { return it }
+            }
+        }
         if (crowd == null) {
             val startScreen = raw != null && raw.has("HOLD") && raw.has("MOVE")
             return keepHolding(w, h, if (startScreen) "Ecranul de start: țin degetul apăsat ca să pornesc nivelul."
@@ -269,6 +297,46 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         }
         return null
     }
+
+    // ------------------------------------------------------------------ MARIX (meniuri, ecrane noi)
+    private fun marixDecision(frame: Frame, raw: Snapshot?, now: Long, w: Float, h: Float): Decision? {
+        // o scurtă tranziție fără mulțime (animații, luptă) nu e un „meniu”: ținem degetul 2,5 s
+        if (now - noCrowdSince < 2500 && (raw == null || raw.lines.none { it.isLine && it.text.count { c -> c.isLetter() } >= 3 })) return null
+        // avem nevoie de o citire a ecranului făcută DUPĂ ultima noastră acțiune
+        if (raw == null || raw.time < lastMarixAct + 250) {
+            return Decision(listOf(Action.Wait(40)), "MARIX citește ecranul…", id, 0.5f, "meniu")
+        }
+        val overlay = GameAccessibilityService.instance?.overlay?.bounds
+        val obs = marixEyes.observe(frame, now, raw.lines, hH, hS, hV, Vision.dhash(frame), false, overlay)
+        val d = marix.step(obs) ?: return null
+        if (marix.decisions != lastSavedDecisions && marix.decisions % 5 == 0) { lastSavedDecisions = marix.decisions; saveMarix() }
+        return when (d) {
+            is MarixDecision.Wait -> Decision(listOf(Action.Wait(30)), d.reason, id, 0.5f, "meniu: ${obs.title}")
+            is MarixDecision.Act -> {
+                lastMarixAct = now
+                lastRaw = null
+                holding = false
+                val c = d.candidate
+                val a: Action = when (c.kind) {
+                    Candidate.Kind.HOLD -> { holding = true; fingerX = c.x; fingerY = c.y; Action.Hold(c.x, c.y) }
+                    Candidate.Kind.BACK -> Action.Key("BACK")
+                    else -> Action.Tap(c.x, c.y)
+                }
+                // victorie/înfrângere: o numărăm o singură dată pe ecranul respectiv
+                val ev = if (obs.outcome != 0 && obs.title != lastOutcomeTitle) {
+                    lastOutcomeTitle = obs.title
+                    if (obs.outcome > 0) { levels++; save(); "level_complete" } else "game_over"
+                } else ""
+                Decision(listOf(a), d.reason, "marix", 0.7f, "meniu: ${obs.title}", event = ev)
+            }
+        }
+    }
+
+    private fun saveMarix() {
+        memory.setStrategyState("marix", JSONObject().put("data", marix.export()))
+    }
+
+    override fun knowledgeRules(): List<String> = if (useMarix) marix.rules(12) + marix.lessons.takeLast(5) else emptyList()
 
     // ------------------------------------------------------------------ insula
     private val fractionRe = Regex("\\d+\\s*/\\s*\\d+")
@@ -576,7 +644,7 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         if (ocrBusy || now - lastOcrStart < 200) return
         ocrBusy = true
         lastOcrStart = now
-        val p = pass++ % 3
+        val p = if (useMarix && noCrowdSince != 0L) 0 else pass++ % 3 // în meniuri citim tot ecranul de fiecare dată
         val hsvH = hH.copyOf(); val hsvS = hS.copyOf(); val hsvV = hV.copyOf()
         exec.execute {
             try {
@@ -755,12 +823,13 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
 
     override fun stop() {
         save()
+        if (useMarix) saveMarix()
         exec.shutdownNow()
         try { ocr?.close() } catch (_: Exception) {}
         super.stop()
     }
 
-    override fun learnedSummary(): String =
+    override fun learnedSummary(): String = (if (useMarix) marix.summary() + "\n" else "") +
         "Niveluri: $levels · armată maximă: $bestCrowd · lovituri: $hits · marjă ocolire ${"%.2f".format(avoidMargin)} · privire înainte ${(lookahead * 100).toInt()}%" +
             (if (ocr == null) " · ⚠ citirea textului indisponibilă" else "")
 

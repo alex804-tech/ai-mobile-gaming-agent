@@ -315,6 +315,8 @@ class MainActivity : Activity() {
             append(AgentEngine.strategyTitle).append('\n').append(AgentEngine.strategyDescription)
             if (AgentEngine.plan.isNotBlank()) append("\n\nPlan curent: ").append(AgentEngine.plan)
             if (AgentEngine.learned.isNotBlank()) append("\nÎnvățat: ").append(AgentEngine.learned)
+            val rules = AgentEngine.rules
+            if (rules.isNotEmpty()) append("\n\n🧠 MARIX — ce a învățat singur:\n• ").append(rules.joinToString("\n• "))
             val notes = AgentEngine.notes.takeLast(8)
             if (notes.isNotEmpty()) append("\n\nLecții despre joc:\n• ").append(notes.joinToString("\n• "))
         }

@@ -11,8 +11,8 @@ android {
         applicationId = "ro.aigaming.agent"
         minSdk = 26          // Android 8.0+
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.4.4"
+        versionCode = 9
+        versionName = "0.5.0"
         // doar procesoarele telefoanelor moderne => aplicație mai mică
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -48,4 +48,7 @@ android {
 dependencies {
     // Citirea textului de pe ecran (numerele de pe porți, butoane), direct pe telefon, fără internet.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // teste automate (rulează pe GitHub la fiecare compilare)
+    testImplementation("junit:junit:4.13.2")
 }

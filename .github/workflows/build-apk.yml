@@ -29,11 +29,21 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      - name: Teste automate (MARIX)
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Compilează APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
       - name: Pregătește fișierul
         run: cp app/build/outputs/apk/debug/app-debug.apk AI-Gaming-Agent.apk
+
+      - name: Rezultatele testelor
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: android/app/build/reports/tests/
 
       - uses: actions/upload-artifact@v4
         with:

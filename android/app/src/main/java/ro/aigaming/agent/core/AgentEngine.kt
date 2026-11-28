@@ -86,6 +86,8 @@ object AgentEngine {
         private set
     @Volatile var notes: List<String> = emptyList()
         private set
+    @Volatile var rules: List<String> = emptyList()
+        private set
     @Volatile var lastFrame: Bitmap? = null
         private set
     @Volatile var foregroundPackage: String? = null
@@ -380,6 +382,7 @@ object AgentEngine {
             }
             if (stats.steps % 5 == 0) {
                 learned = strategy.learnedSummary()
+                rules = strategy.knowledgeRules()
                 notes = memory.notes
                 notifyChanged()
             }
@@ -393,6 +396,7 @@ object AgentEngine {
         memory.addTotal("wins", stats.wins.toLong())
         memory.save()
         learned = strategy.learnedSummary()
+        rules = strategy.knowledgeRules()
         notes = memory.notes
         updateAllTime(memory)
         think("STOP ($stopReason). ${stats.actions} acțiuni, ${stats.games} partide, ${stats.wins} victorii.", "ok")

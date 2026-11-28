@@ -37,6 +37,9 @@ abstract class Strategy(val ctx: GameContext, val memory: GameMemory) {
 
     /** Un rând despre ce a învățat (pentru GAME STRATEGY). */
     open fun learnedSummary(): String = ""
+
+    /** Cunoștințele învățate, ca reguli lizibile (limbajul MARIX). */
+    open fun knowledgeRules(): List<String> = emptyList()
     open fun currentPlan(): String = ""
 }
 
