@@ -101,6 +101,11 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
             buttonDecision(raw, now)?.let { holding = false; return it }
         }
 
+        // 1b. insula (meta-jocul de construcție) și invitația „GO TO ISLAND”
+        if (raw != null && now - lastButtonTap > 1500) {
+            islandDecision(frame, raw, now)?.let { holding = false; return it }
+        }
+
         // 2a. „BOSS DEFEATED”: indicatorul ×2/×5/×3 cu ac oscilant + butonul GET
         gaugeDecision(frame, now)?.let { holding = false; return it }
 
@@ -265,6 +270,40 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         return null
     }
 
+    // ------------------------------------------------------------------ insula
+    private val fractionRe = Regex("\\d+\\s*/\\s*\\d+")
+
+    /**
+     * Count Masters are și o „insulă” unde construiești clădiri cu diamantele câștigate (monedă din joc, nu bani reali).
+     *  - „GO TO ISLAND” (tutorial) => apăs BUILD;
+     *  - „TAP & BUILD” => apăs pe parcela verde-deschis evidențiată (construiește);
+     *  - altfel, pe insulă => mă întorc la nivele cu săgeata din stânga-sus.
+     */
+    private fun islandDecision(f: Frame, raw: Snapshot, now: Long): Decision? {
+        if (raw.has("GO TO ISLAND")) {
+            val b = raw.lines.firstOrNull { it.isLine && it.text.trim().uppercase() == "BUILD" } ?: return null
+            lastButtonTap = now; lastRaw = null
+            return Decision(listOf(Action.Tap(b.box.exactCenterX(), b.box.exactCenterY() - b.box.height() * 2f)),
+                "Tutorial „GO TO ISLAND”: apăs BUILD.", id, 0.8f, "insulă")
+        }
+        val onIsland = raw.lines.any { it.isLine && it.text.uppercase().contains("BUILD") } &&
+            raw.lines.any { fractionRe.containsMatchIn(it.text) }
+        if (!onIsland) return null
+        lastButtonTap = now; lastRaw = null
+        if (raw.has("TAP & BUILD") || raw.has("TAP &BUILD") || raw.has("TAP&BUILD")) {
+            val w = f.width
+            val mask = BooleanArray(w * f.height)
+            for (i in mask.indices) mask[i] = hH[i] in 70f..95f && hS[i] > 0.45f && hV[i] > 0.85f
+            val tile = blobs(mask, w, f.height, 150).maxByOrNull { (it[2] - it[0]) * (it[3] - it[1]) }
+            if (tile != null) {
+                return Decision(listOf(Action.Tap(f.toScreenX((tile[0] + tile[2]) / 2f), f.toScreenY((tile[1] + tile[3]) / 2f))),
+                    "Insulă: „TAP & BUILD” — construiesc pe parcela evidențiată (cu diamante din joc).", id, 0.8f, "insulă")
+            }
+        }
+        return Decision(listOf(Action.Tap(f.screenWidth * 0.092f, f.screenHeight * 0.062f)),
+            "Sunt pe insulă — mă întorc la nivele (săgeata din stânga-sus).", id, 0.7f, "insulă")
+    }
+
     // ------------------------------------------------------------------ indicatorul cu ac (×2 / ×5 / ×3)
     private var prevNeedle = Float.NaN
     private var prevNeedleT = 0L
@@ -305,30 +344,35 @@ class CountMastersStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx,
         val hubR = kotlin.math.sqrt(hn / Math.PI.toFloat())
         // acul: pixeli albi la distanța 1.25–3 raze de butuc, deasupra lui
         var ax = 0f; var ay = 0f; var an = 0
-        var gMin = 999f; var gMax = -999f
+        val gAngles = ArrayList<Float>()
         for (y in max(0, (hy - hubR * 9).toInt()) until min(f.height, (hy + hubR).toInt())) for (x in 0 until w) {
             val i = y * w + x
             val dx = x - hx; val dy = y - hy
             val d = kotlin.math.sqrt(dx * dx + dy * dy)
             if (hS[i] < 0.18f && hV[i] > 0.85f && d > hubR * 1.25f && d < hubR * 3f && dy < hubR * 0.5f) { ax += dx; ay += dy; an++ }
-            if (hH[i] in 95f..140f && hS[i] > 0.5f && hV[i] > 0.55f && dy < 0) {
-                val a = Math.toDegrees(kotlin.math.atan2(-dy.toDouble(), dx.toDouble())).toFloat()
-                if (a < gMin) gMin = a
-                if (a > gMax) gMax = a
+            if (hH[i] in 95f..140f && hS[i] > 0.5f && hV[i] > 0.55f && dy < 0 && d < hubR * 9f && d > hubR * 3f) {
+                gAngles += Math.toDegrees(kotlin.math.atan2(-dy.toDouble(), dx.toDouble())).toFloat()
             }
         }
-        if (an < 3 || gMax <= gMin) return null
+        if (an < 3 || gAngles.size < 10) return null
+        gAngles.sort()
+        val gMin = gAngles[(gAngles.size * 0.05f).toInt()]
+        val gMax = gAngles[(gAngles.size * 0.95f).toInt().coerceAtMost(gAngles.size - 1)]
         if (gaugeSince == 0L) gaugeSince = now
         val angle = Math.toDegrees(kotlin.math.atan2(-ay.toDouble(), ax.toDouble())).toFloat()
-        val vel = if (!prevNeedle.isNaN() && (now - prevNeedleT) in 1L..400L) (angle - prevNeedle) / (now - prevNeedleT) else 0f
+        val haveVel = !prevNeedle.isNaN() && (now - prevNeedleT) in 1L..400L
+        val vel = if (haveVel) (angle - prevNeedle) / (now - prevNeedleT) else 0f
         prevNeedle = angle; prevNeedleT = now
-        val predicted = angle + vel * 150f
+        // întârzierea totală (decizie + gest + reacția jocului) ≈ 220 ms => țintim unde VA FI acul
+        val predicted = angle + vel * 220f
+        val later = angle + vel * 340f
         // butonul GET: cea mai mare zonă verde de sub butuc
         val btn = greenButtonBelow(f, (hy + hubR * 2).toInt())
         val tapX = btn?.first ?: f.toScreenX(hx)
         val tapY = btn?.second ?: f.toScreenY(hy + hubR * 6)
-        val margin = (gMax - gMin) * 0.15f
-        if (predicted in (gMin + margin)..(gMax - margin) || now - gaugeSince > 9000) {
+        val margin = (gMax - gMin) * 0.2f
+        val inZone = haveVel && predicted in (gMin + margin)..(gMax - margin) && later in gMin..gMax
+        if (inZone || now - gaugeSince > 12000) {
             gaugeSince = 0L; prevNeedle = Float.NaN
             lastButtonTap = now
             return Decision(listOf(Action.Tap(tapX, tapY)),
