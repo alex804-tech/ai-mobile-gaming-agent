@@ -226,7 +226,6 @@ class GameAccessibilityService : AccessibilityService() {
             private set
 
         @Volatile
-        @Volatile
         var currentPackageRaw: String? = null
 
         /** Aplicația din prim-plan: verificată în lista ferestrelor, cu evenimentele ca rezervă. */
