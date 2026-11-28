@@ -67,6 +67,8 @@ class ActionStat(val key: String, var label: String, val prior: Double) {
     var n = 0
     var q = 0.0
     var lastReward = 0.0
+    /** de câte ori la rând acțiunea n-a avut niciun efect (nu se salvează — e „starea de spirit” de acum) */
+    var fruitlessStreak = 0
     /** temporizare: pentru fiecare „poziție a elementului mobil” → [încercări, sumă recompense] */
     val timing = HashMap<Int, DoubleArray>()
 
@@ -105,6 +107,7 @@ class MarixCore(
     // numere care se schimbă singure (animație de numărare) — nu sunt meritul acțiunii
     private var prevNumbers: Map<String, Long> = emptyMap()
     private var numbersChangedAt = 0L
+    private var stableNumbers: List<NumberReading> = emptyList()
 
     // statistici (dovada progresului)
     var totalReward = 0.0
@@ -162,7 +165,12 @@ class MarixCore(
         for (s in screens) {
             val textSim = if (obs.tokens.isNotEmpty() || s.tokens.isNotEmpty()) jaccard(obs.tokens, s.tokens) else -1.0
             val visSim = 1.0 - hamming(obs.hash, s.hash) / 64.0
-            val score = if (textSim >= 0) 0.65 * textSim + 0.35 * visSim else visSim
+            // cu destul text, textul decide (animațiile — strălucirea unui buton — schimbă imaginea, nu ecranul)
+            val score = when {
+                textSim < 0 -> visSim
+                obs.tokens.size >= 3 && s.tokens.size >= 3 -> 0.9 * textSim + 0.1 * visSim
+                else -> 0.65 * textSim + 0.35 * visSim
+            }
             if (score > bestScore) { bestScore = score; best = s }
         }
         val threshold = if (obs.tokens.isNotEmpty()) 0.6 else 0.86
@@ -184,6 +192,8 @@ class MarixCore(
         if (screen !== lastScreen) { screenSince = obs.time; waitingSince = 0L }
         val nums = obs.numbers.associate { it.slot to it.value }
         if (nums.any { (k, v) -> prevNumbers[k].let { it != null && it != v } }) numbersChangedAt = obs.time
+        // doar numerele citite la fel în două cadre la rând contează (OCR-ul mai greșește o cifră)
+        stableNumbers = obs.numbers.filter { prevNumbers[it.slot] == it.value }
         prevNumbers = nums
         screen.visits++
         if (obs.gameplay) screen.gameplayHits++
@@ -214,7 +224,8 @@ class MarixCore(
         var bestV = Double.NEGATIVE_INFINITY
         for (c in cands) {
             val st = screen.actions[c.key]!!
-            val v = st.q + st.prior + explore * sqrt(ln(totalN + 1.0) / (st.n + 1))
+            val bored = if (st.fruitlessStreak >= 3) 0.3 * (st.fruitlessStreak - 2) else 0.0
+            val v = st.q + st.prior + explore * sqrt(ln(totalN + 1.0) / (st.n + 1)) - bored
             if (v > bestV) { bestV = v; bestC = c }
         }
         val st = screen.actions[bestC.key]!!
@@ -246,9 +257,11 @@ class MarixCore(
     private fun resolvePending(obs: MarixObservation, screen: ScreenNode, isNew: Boolean) {
         val p = pending ?: return
         val dt = obs.time - p.time
-        val changed = screen !== p.screen
+        // „alt ecran” = alt nod ȘI alt conținut (două noduri aproape identice nu înseamnă progres)
+        val changed = screen !== p.screen && (obs.gameplay || screen.tokens.isEmpty() || p.screen.tokens.isEmpty() ||
+            jaccard(screen.tokens, p.screen.tokens) < 0.7)
         // dacă numerele creșteau deja singure înainte de acțiune și ecranul a rămas același, nu e meritul ei
-        val numR = if (p.noisy && !changed) 0.0 else numericReward(p.numbers, obs.numbers)
+        val numR = if (p.noisy && !changed) 0.0 else numericReward(p.numbers, stableNumbers)
         // așteptăm un rezultat: schimbare de ecran, numere, sau 2,5 s fără efect
         if (!changed && numR == 0.0 && obs.outcome == 0 && !obs.gameplay && dt < 1500) return
 
@@ -266,7 +279,8 @@ class MarixCore(
         st.n++
         st.q += alpha * (target - st.q)
         st.lastReward = r
-        p.bucket?.let { b -> st.timing.getOrPut(b) { DoubleArray(2) }.let { it[0] += 1.0; it[1] += r } }
+        // fără niciun efect vizibil? crește „plictiseala” pentru acțiunea asta pe ecranul ăsta
+        if (!changed && numR == 0.0 && obs.outcome == 0 && !obs.gameplay) st.fruitlessStreak++ else st.fruitlessStreak = 0        p.bucket?.let { b -> st.timing.getOrPut(b) { DoubleArray(2) }.let { it[0] += 1.0; it[1] += r } }
         totalReward += r
         rewardHistory += r
         if (rewardHistory.size > 500) rewardHistory.removeAt(0)
@@ -278,7 +292,7 @@ class MarixCore(
     private fun lateCredit(obs: MarixObservation) {
         val lr = lastResolved ?: return
         if (obs.time - lr.time > 6000 || lr.noisy) { lastResolved = null; return }
-        val total = numericReward(lr.numbers, obs.numbers)
+        val total = numericReward(lr.numbers, stableNumbers)
         val extra = total - lr.credited
         if (abs(extra) < 0.05) return
         lr.credited = total

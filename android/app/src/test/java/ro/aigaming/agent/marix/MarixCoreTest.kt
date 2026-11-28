@@ -157,7 +157,7 @@ class MarixCoreTest {
      * Ca în Count Masters după nivel: monedele se numără singure ~5 s, oricând. Titlul „NIVEL TERMINAT”
      * și „x4” nu fac nimic; doar „MAI DEPARTE” continuă. MARIX nu trebuie să creadă că titlul aduce monede.
      */
-    private fun completedEpisode(m: MarixCore): Int {
+    private fun completedEpisode(m: MarixCore, titleWorks: Boolean = false): Int {
         var t = 100_000L * (1 + Random.nextInt(1000))
         var coins = 100L
         var actions = 0
@@ -165,13 +165,16 @@ class MarixCoreTest {
         while (frames < 80) {
             t += 150; frames++
             if (frames <= 33) coins += 7 // se numără singure ~5 s
-            val obs = MarixObservation(t, 0x3C3C5A5AL, setOf("NIVEL", "TERMINAT", "DEPARTE"),
+            // strălucirea care trece peste buton schimbă imaginea de la un cadru la altul; OCR-ul mai greșește o cifră
+            val hash = if (frames % 2 == 0) 0x3C3C5A5AL else 0x7E00FF81L
+            val shown = if (frames % 7 == 3) coins * 10 + 4 else coins
+            val obs = MarixObservation(t, hash, setOf("NIVEL", "TERMINAT", "DEPARTE"),
                 listOf(cand("NIVEL TERMINAT", 540f, 460f), cand("x4", 540f, 320f), cand("MAI DEPARTE", 540f, 1700f)),
-                numbers = listOf(NumberReading("9:1", coins)), title = "NIVEL TERMINAT")
+                numbers = listOf(NumberReading("9:1", shown)), title = "NIVEL TERMINAT")
             val d = m.step(obs)
             if (d is MarixDecision.Act) {
                 actions++
-                if (d.candidate.label == "MAI DEPARTE") {
+                if (d.candidate.label == "MAI DEPARTE" || (titleWorks && d.candidate.label == "NIVEL TERMINAT")) {
                     m.step(MarixObservation(t + 150, 0L, emptySet(), emptyList(), gameplay = true))
                     return actions
                 }
@@ -190,5 +193,16 @@ class MarixCoreTest {
         println(m.rules().joinToString("\n"))
         assertTrue("după învățare ar trebui să apese direct MAI DEPARTE: $later", later.average() <= 1.4)
         assertTrue(m.rules().joinToString("\n"), m.rules().any { it.contains("MAI DEPARTE") })
+    }
+
+    /** Jocul se schimbă: ce mergea ieri (apăsat pe titlu) azi nu mai face nimic. MARIX trebuie să se adapteze singur. */
+    @Test
+    fun adaptsWhenWhatWorkedStopsWorking() {
+        val m = MarixCore()
+        repeat(15) { completedEpisode(m, titleWorks = true) }
+        val after = (1..8).map { completedEpisode(m, titleWorks = false) }
+        println("ADAPTARE după schimbare: $after")
+        assertTrue("ar trebui să nu se blocheze: $after", after.all { it <= 12 })
+        assertTrue("ar trebui să se adapteze rapid: $after", after.takeLast(4).average() <= 1.5)
     }
 }
