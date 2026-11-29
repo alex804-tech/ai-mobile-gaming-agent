@@ -135,7 +135,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     // regresie (ridge) pe contacte: schimbarea numărului într-un interval de 0,3 s =
     //   Σ_tip Σ_întârziere (w_atingere · atingeri + w_durată · secunde de contact)  — desparte cauzele amestecate
     //   și nu contează cât întârzie citirea numărului (0 – 0,6 s)
-    companion object { const val MAXT = 14; const val LAGS = 3; const val NF = MAXT * 2 * LAGS; const val SLOT_MS = 300L }
+    companion object { const val MAXT = 14; const val LAGS = 5; const val NF = MAXT * 2 * LAGS; const val SLOT_MS = 300L }
     private val typeIndex = LinkedHashMap<String, Int>()
     private val A = Array(NF) { DoubleArray(NF) }
     private val B = DoubleArray(NF)
@@ -184,6 +184,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private val recentKeys = HashMap<String, Long>()
     private var lastRawCount: Int? = null
     private var sameReads = 0
+    private var lastReadAt = 0L
     /** unde am văzut prima dată fiecare semn (timp, y) — o poartă vine spre mine de departe; un text „+40” care apare lângă mine nu */
     private val signSeen = HashMap<String, Pair<Long, Float>>()
     /** semnele văzute recent, cu ultima poziție — ca să aflu prin ce poartă am trecut ÎN MOMENTUL în care se schimbă numărul */
@@ -224,6 +225,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             else { e.lastT = o.time; e.lastY = s.y; e.lastX = s.x }
         }
         // numărul meu: îl credem doar dacă e citit la fel de două ori la rând
+        if (o.count != null) lastReadAt = o.time
         if (o.count != null) {
             // un salt uriaș (×8) e probabil o citire greșită: îl credem doar după 3 citiri la fel
             val sc = stableCount
@@ -306,8 +308,11 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         var hit: String? = null
         if (slotStart == 0L) slotStart = o.time
         if (o.time - slotStart >= SLOT_MS) {
-            slots.addLast(Slot(o.time, curE, curOn, stableCount, curSign))
-            if (slots.size > 4) slots.removeFirst()
+            // numărul contează doar dacă l-am citit PROASPĂT în intervalul ăsta (în lupte bula e acoperită: altfel aș folosi
+            // un număr „înghețat” și aș crede că lupta nu mă costă nimic)
+            val fresh = o.time - lastReadAt <= SLOT_MS + 50
+            slots.addLast(Slot(o.time, curE, curOn, if (fresh) stableCount else null, curSign))
+            if (slots.size > LAGS + 1) slots.removeFirst()
             curE = DoubleArray(MAXT); curOn = DoubleArray(MAXT); curSign = false; slotStart = o.time
             hit = learnFromSlots()
         }
@@ -331,16 +336,18 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     }
 
     private fun learnFromSlots(): String? {
-        if (slots.size < 4) return null
-        val s1 = slots[1]; val s2 = slots[2]; val s3 = slots[3]
-        // schimbarea numărului în ultimul interval (s3) vine din contactele din s3, s2 sau s1 (întârziere 0 / 0,3 / 0,6 s)
+        if (slots.size < LAGS + 1) return null
+        val k = slots.size
+        val s1 = slots[k - 3]; val s2 = slots[k - 2]; val s3 = slots[k - 1]
+        // schimbarea numărului în ultimul interval (s3) vine din contactele de acum până la 1,5 s în urmă
+        // (întârzierea citirii, dar și cauze mai vechi: „am luat rampa, apoi țepii nu m-au mai rănit”)
         if (s1.sign || s2.sign || s3.sign) return null
         val c2 = s2.count ?: return null; val c3 = s3.count ?: return null
         if (c2 <= 0) return null
         val L = ln(max(1, c3).toDouble() / c2)
         if (abs(L) > ln(10.0)) return null // citire greșită
         val x = DoubleArray(NF)
-        for ((lag, sl) in listOf(s3, s2, s1).withIndex()) for (t in 0 until MAXT) {
+        for ((lag, sl) in (0 until LAGS).map { slots[k - 1 - it] }.withIndex()) for (t in 0 until MAXT) {
             x[fOn(t, lag)] = sl.on[t]; x[fDur(t, lag)] = sl.e[t]
         }
         if (x.all { it == 0.0 } && L == 0.0) return null
@@ -609,7 +616,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ memorie
     fun export(): String = buildString {
-        append("RUN9\n")
+        append("RUN10\n")
         append("V\t$descent\t$lateral\t$levels\t$hCur\n")
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
         for ((t, i) in typeIndex) append("Y\t$t\t$i\t${expTotal[i]}\n")
@@ -620,7 +627,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "RUN9") return
+        if (lines.firstOrNull() != "RUN10") return
         for (l in lines.drop(1)) {
             val p = l.split('\t')
             when (p[0]) {
