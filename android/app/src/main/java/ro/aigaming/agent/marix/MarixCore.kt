@@ -164,6 +164,7 @@ class MarixCore(
         return 0.0
     }
     private val conceptOf = HashMap<String, String>()
+    private var lastActTime = 0L
 
     // acțiunea în curs de evaluare
     private class Pending(val screen: ScreenNode, val stat: ActionStat, val time: Long, val bucket: Int?,
@@ -290,7 +291,10 @@ class MarixCore(
 
         // numerele încă se numără singure: aștept să se termine (adesea apare apoi butonul)
         val animating = numbersChangedAt != 0L && obs.time - numbersChangedAt < 700
-        if (animating && obs.time - screenSince < 3000) return MarixDecision.Wait("Aștept să se termine numărătoarea…")
+        // bun-simț: dacă n-am mai făcut nimic de 6 s, nu mai aștept nimic — acționez
+        if (lastActTime == 0L) lastActTime = obs.time
+        val impatient = obs.time - lastActTime > 6000
+        if (animating && obs.time - screenSince < 3000 && !impatient) return MarixDecision.Wait("Aștept să se termine numărătoarea…")
 
         // alegerea acțiunii: valoarea învățată + încrederea + curiozitate (UCB)
         val totalN = cands.sumOf { screen.actions[it.key]!!.n } + 1
@@ -307,19 +311,20 @@ class MarixCore(
         // temporizare: dacă ceva se mișcă pe ecran, alegem momentul
         val bucket = motionBucket(screen, obs.motion)
         val waited = if (waitingSince == 0L) { waitingSince = obs.time; 0L } else obs.time - waitingSince
-        if (bucket == null && obs.motion != null && waited < 1500) {
+        if (bucket == null && obs.motion != null && waited < 1500 && !impatient) {
             // ceva se mișcă: întâi aflu unde și încotro, ca să pot învăța momentul potrivit
             return MarixDecision.Wait("Urmăresc elementul care se mișcă…")
         }
         if (bucket != null) {
             val target = bestTimingBucket(st)
-            if (target != null && bucket != target && waited < 6000) {
+            if (target != null && bucket != target && waited < 6000 && !impatient) {
                 return MarixDecision.Wait("Aștept momentul bun pentru „${bestC.label}” (poziția $target; acum $bucket).")
             }
         }
         waitingSince = 0L
         pending = Pending(screen, st, obs.time, bucket, nums, noisy = animating, outcomeBefore = obs.outcome)
         decisions++
+        lastActTime = obs.time
         val why = when {
             st.n == 0 -> "încerc ceva nou"
             else -> "valoare învățată ${"%.2f".format(st.q)} din ${st.n} încercări"
