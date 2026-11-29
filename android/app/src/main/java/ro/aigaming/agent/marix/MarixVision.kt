@@ -78,6 +78,8 @@ object MarixVision {
             if (near) { l = min(l, c[0]); t = min(t, c[1]); r = max(r, c[2]); b = max(b, c[3]); area += c[4] }
         }
         if (area < w * h * 0.0006f) return null
+        // o mulțime nu acoperă tot ecranul: o pată de la o margine la alta (mare, iarbă, cer) e fundal, nu „eu”
+        if (r - l > w * 0.85f || area > w * h * 0.22f) return null
         return SelfBlob((l + r + 1) / 2f / w, l.toFloat() / w, (r + 1f) / w, t.toFloat() / h, (b + 1f) / h, area)
     }
 

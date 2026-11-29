@@ -225,7 +225,10 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             lastSelf = me
             lastControl = now
             eyes.reset()
-            core.step(MarixObservation(now, 0L, emptySet(), emptyList(), gameplay = true))
+            // „am ajuns în joc” doar când e sigur: controlez de 2 s ȘI scena chiar curge (altfel e un ecran static
+            // pe care doar mi s-a părut că mă văd — nu răsplătesc acțiunea care „m-a adus” acolo)
+            if (now - lastControlStart > 2000 && now - lastSceneMotion < 800)
+                core.step(MarixObservation(now, 0L, emptySet(), emptyList(), gameplay = true))
             return control(frame, me, now, w, h, skip)
         }
         // țin degetul, nu știu încă ce controlez și nu e niciun mesaj: explorez corpul (până la 5 s, fără întreruperi)
