@@ -155,6 +155,8 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         return best
     }
     private var lastAct = 0L
+    /** cât s-a „mutat” degetul în total prin reapucări (ca MarixSelf să vadă o mișcare continuă) */
+    private var regripOffset = 0f
     private var lastBodyTry = 0L
     // „dacă nu se întâmplă nimic, încearcă altceva”: scena stă pe loc => nu e joc de condus, e un ecran de apăsat
     private var prevFrame: Frame? = null
@@ -186,7 +188,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
 
         // 1. corpul: ce controlez? (învață cât timp țin degetul apăsat și NU e un meniu/mesaj — acolo degetul mută camera)
         val stats = MarixVision.hueStats(frame.width, frame.height, hH, hS, hV, skip)
-        self.observe(if (holding && !message) fingerX / w else null, stats)
+        self.observe(if (holding && !message) (fingerX + regripOffset) / w else null, stats)
         // cartea spune că „eu” am un număr deasupra: mă găsesc direct (mai sigur decât doar după mișcare)
         if (book?.selfHasNumber == true && !message && now - lastNumberSelf > 1500) {
             lastNumberSelf = now
@@ -306,6 +308,14 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         while (fingerHist.size > 1 && now - fingerHist.first().first > 250) fingerHist.removeFirst()
         val pending = g * (fingerX - (fingerHist.firstOrNull()?.second ?: fingerX)) / w
         val err = p.targetX - (me.cx + pending)
+        // degetul a ajuns la marginea ecranului dar eu trebuie să merg tot într-acolo: îl ridic și îl pun din nou
+        // la mijloc (jocul urmărește MIȘCAREA degetului, nu locul lui) — ca un om care își „reapucă” ecranul
+        if ((fingerX <= w * 0.06f && err < -0.03f) || (fingerX >= w * 0.94f && err > 0.03f)) {
+            holding = false
+            fingerHist.clear()
+            regripOffset += fingerX - w * 0.5f   // pentru „corp”, degetul continuă de unde a rămas (nu sare)
+            return Decision(listOf(Action.Release), "Degetul e la marginea ecranului — îl ridic și îl pun din nou la mijloc.", id, 0.6f, "control")
+        }
         val dx = (err / g * 0.5f * w).coerceIn(-w * 0.04f, w * 0.04f)
         val reason = (if (p.hit) "AU: ${p.hitText}! " else "") + p.reason
         val ev = if (p.hit) "hit" else ""
