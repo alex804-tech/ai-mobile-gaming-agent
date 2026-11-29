@@ -403,7 +403,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     fun thingName(type: String): String {
         val h = type.drop(1).takeWhile { it.isDigit() }.toIntOrNull() ?: return type
         val shape = when (type.lastOrNull()) { 'i' -> " înalt"; 'l' -> " lat"; else -> "" }
-        return hueName(h * 30 + 15) + shape
+        return hueName(h * 30 + 8) + shape
     }
 
     private fun verdict(m: Double) = when {

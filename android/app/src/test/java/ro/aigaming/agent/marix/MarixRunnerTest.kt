@@ -45,10 +45,10 @@ class MarixRunnerTest {
         }
 
         fun spawnRow() {
-            when (rnd.nextInt(4)) {
-                3 -> objs += Obj("c0", 0.1f, 0.9f, 0.12f, 0.1f)
-                0 -> { objs += gate(0.08f, 0.48f); objs += gate(0.52f, 0.92f) }
-                1 -> repeat(1 + rnd.nextInt(2)) { val x = 0.12f + rnd.nextFloat() * 0.62f; objs += Obj("c9i", x, x + 0.14f, 0.12f, 0.1f) }
+            when (rnd.nextInt(8)) {
+                7 -> objs += Obj("c0", 0.1f, 0.9f, 0.12f, 0.1f)
+                0, 1, 6 -> { objs += gate(0.08f, 0.48f); objs += gate(0.52f, 0.92f) }
+                2, 3 -> repeat(1 + rnd.nextInt(2)) { val x = 0.12f + rnd.nextFloat() * 0.62f; objs += Obj("c9i", x, x + 0.14f, 0.12f, 0.1f) }
                 else -> repeat(2) { val x = 0.1f + rnd.nextFloat() * 0.75f; objs += Obj("c2", x, x + 0.08f, 0.12f, 0.04f) }
             }
         }
@@ -70,7 +70,7 @@ class MarixRunnerTest {
             val gatesCrossing = ArrayList<Obj>()
             for (o in objs) {
                 // luptă: cât timp mă ating de dușmani, pierd treptat
-                if (o.type == "c0" && o.yB >= selfTop && o.yB - o.h <= selfTop + 0.1f) count = (count * 0.95).toInt()
+                if (o.type == "c0" && o.yB >= selfTop && o.yB - o.h <= selfTop + 0.1f) count = Math.round(count * 0.96).toInt()
                 val before = o.yB
                 o.yB += speed * 0.05f
                 if (!o.done && before < selfTop && o.yB >= selfTop) {
