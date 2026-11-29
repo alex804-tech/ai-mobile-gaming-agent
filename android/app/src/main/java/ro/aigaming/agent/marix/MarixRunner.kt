@@ -358,10 +358,19 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         // ÎNDOIALĂ: o observație mult în afara a ce prezic de obicei (citire greșită, cauză nevăzută) nu mă învață nimic
         val pred = nz.sumOf { wts[it] * x[it] }
         val resid = L - pred
-        if (expTotal.sum() > 20 && resid * resid > max(9 * residVar, 0.64)) { doubts++; return null }
-        residVar += 0.02 * (resid * resid - residVar)
+        // ÎNDOIALĂ, dar fără „orbire”: o creștere neașteptată (fără poartă) e probabil o citire greșită => o ignor;
+        // o PIERDERE mare cât ating ceva e plauzibilă (luptă, țepi) — n-o arunc (altfel n-aș afla niciodată că ceva
+        // e periculos, dacă am apucat să cred că e inofensiv), ci o iau cu greutate limitată: dacă se repetă, mă convinge.
+        val lim = max(3 * sqrt(residVar), 0.8)
+        var Lu = L
+        if (expTotal.sum() > 20 && abs(resid) > lim) {
+            if (resid > 0 || nz.isEmpty()) { doubts++; return null }
+            doubts++
+            Lu = pred - lim
+        }
+        residVar += 0.02 * (min(resid * resid, 4 * lim * lim) - residVar)
         for (i in 0 until NF) { B[i] *= 0.998; for (j in 0 until NF) A[i][j] *= 0.998 }
-        for (i in nz) { B[i] += x[i] * L; for (j in nz) A[i][j] += x[i] * x[j] }
+        for (i in nz) { B[i] += x[i] * Lu; for (j in nz) A[i][j] += x[i] * x[j] }
         for (t in 0 until MAXT) expTotal[t] += s3.e[t]
         wts = solve()
         refreshStats()

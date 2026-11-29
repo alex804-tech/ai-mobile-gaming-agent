@@ -224,4 +224,38 @@ class MarixRunnerTest {
         println("OBSTACOLE MOBILE: MARIX ${learned.average()} oameni la final, la întâmplare ${random.average()}")
         assertTrue("ar trebui să ocolească obstacolele mobile mai bine decât la întâmplare", learned.average() > random.average() * 1.5)
     }
+
+    /** Dacă MARIX a apucat să creadă că ceva e inofensiv, pierderile mari repetate trebuie să-l convingă de contrariu. */
+    @Test
+    fun changesItsMindWhenSomethingBecomesDeadly() {
+        val m = MarixRunner(Random(9))
+        fun level(seed: Int, keep: Double) {
+            val r = Random(seed)
+            var t = 0L; var x = 0.5f; var count = 120
+            class Ob(val xL: Float, var yB: Float, var done: Boolean = false)
+            val obs = ArrayList<Ob>(); var next = 0L; var rows = 10; var steps = 0
+            while (steps++ < 2500) {
+                val things = obs.filter { it.yB < 0.95f }.map { SeenThing("c3", it.xL, it.xL + 0.3f, it.yB - 0.08f, it.yB) }
+                val target = m.step(RunnerObs(t, x, 0.08f, 0.72f, 0.82f, count, things, emptyList())).targetX
+                t += 50; x += (target - x).coerceIn(-0.03f, 0.03f)
+                if (t >= next && rows > 0) { obs += Ob(0.15f + r.nextFloat() * 0.4f, 0.12f); rows--; next = t + 1200 }
+                for (ob in obs) {
+                    val b = ob.yB; ob.yB += 0.016f
+                    if (!ob.done && b < 0.72f && ob.yB >= 0.72f) {
+                        ob.done = true
+                        if (minOf(ob.xL + 0.3f, x + 0.06f) - maxOf(ob.xL, x - 0.06f) > 0f) count = maxOf(1, (count * keep).toInt())
+                    }
+                }
+                obs.removeAll { it.yB > 1f }
+                if (rows == 0 && obs.isEmpty()) break
+            }
+            m.endLevel(true); m.resetLevel()
+        }
+        for (i in 0 until 20) level(100 + i, 1.0)     // la început: inofensiv
+        val before = m.thingEffect("c3")
+        for (i in 0 until 25) level(200 + i, 0.3)     // apoi: ucide 70%
+        val after = m.thingEffect("c3")
+        println("RĂZGÂNDIRE: înainte ${"%.2f".format(before)}, după ${"%.2f".format(after)}")
+        assertTrue("ar trebui să învețe că acum e periculos (înainte $before, după $after)", after < -0.25)
+    }
 }
