@@ -270,7 +270,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val act = (0 until NF).filter { A[it][it] > 1e-9 }   // doar trăsăturile întâlnite
         val n = act.size
         if (n == 0) return DoubleArray(NF)
-        val m = Array(n) { i -> DoubleArray(n + 1) { j -> if (j == n) B[act[i]] else A[act[i]][act[j]] + if (i == j) 0.05 else 0.0 } }
+        val m = Array(n) { i -> DoubleArray(n + 1) { j -> if (j == n) B[act[i]] else A[act[i]][act[j]] + if (i == j) 0.3 else 0.0 } }
         for (c in 0 until n) {
             var p = c
             for (r in c + 1 until n) if (abs(m[r][c]) > abs(m[p][c])) p = r
