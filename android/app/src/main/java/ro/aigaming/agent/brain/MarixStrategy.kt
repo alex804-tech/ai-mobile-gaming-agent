@@ -111,9 +111,9 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         if (holding && !self.known && !message && now - holdSince < 5000) {
             mode = "corp"
             val t = (now - holdSince) / 1000.0
-            fingerX = (w * (0.5 + 0.3 * sin(2 * PI * t / 1.3))).toFloat()
+            fingerX = (w * (0.5 + 0.2 * sin(2 * PI * t / 1.3))).toFloat()
             return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)),
-                "Mișc degetul ca să aflu ce controlez… (${self.describe()})", id, 0.5f, "explorez corpul")
+                "Mișc degetul ca să aflu ce controlez… [${self.debugTop()}]", id, 0.5f, "explorez corpul")
         }
         // curiozitate despre propriul corp: nu știu ce controlez și nu e niciun mesaj pe ecran (joc în desfășurare?)
         // => pun singur degetul și îl mișc, ca să aflu (cel mult o dată la 8 s)
@@ -186,9 +186,9 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         fun babbleOr(d: Decision): Decision {
             if (!holding || self.known) return d
             val t = (now - holdSince) / 1000.0
-            fingerX = (w * (0.5 + 0.3 * sin(2 * PI * t / 1.3))).toFloat()
+            fingerX = (w * (0.5 + 0.2 * sin(2 * PI * t / 1.3))).toFloat()
             return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)),
-                "Mișc degetul ca să aflu ce controlez… (${self.describe()})", id, 0.5f, "explorez corpul")
+                "Mișc degetul ca să aflu ce controlez… [${self.debugTop()}]", id, 0.5f, "explorez corpul")
         }
         if (full == null || full.time < lastAct + 250) {
             return babbleOr(Decision(listOf(Action.Wait(40)), "MARIX citește ecranul…", id, 0.5f, "meniu"))

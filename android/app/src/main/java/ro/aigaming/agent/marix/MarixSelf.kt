@@ -19,7 +19,7 @@ class MarixSelf {
         val BAND_Y = floatArrayOf(0.28f, 0.52f, 0.76f, 0.97f)
         private const val DECAY = 0.985     // memoria statisticilor (se adaptează dacă jocul se schimbă)
         private const val MIN_SAMPLES = 15
-        private const val MIN_CORR = 0.65
+        private const val MIN_CORR = 0.55
     }
 
     /** Ce vede: pentru fiecare (nuanță, bandă) — index nuanță*BANDS+bandă — câți pixeli și centrul pe orizontală (0..1). */
@@ -90,19 +90,23 @@ class MarixSelf {
         gain = (sfc[best] / sff[best]).coerceIn(0.2, 4.0)
     }
 
+    /** Pentru depanare: cele mai bune 3 (culoare, bandă) după corelație. */
+    fun debugTop(): String = (0 until FEATURES).filter { n[it] > 3 }.sortedByDescending { correlation(it) }.take(3)
+        .joinToString(" ") { "${hueName(it / BANDS * 15 + 7)}/b${it % BANDS}:r=${"%.2f".format(correlation(it))},n=${n[it].toInt()}" }
+
     fun describe(): String = if (!known) "încă nu știu ce controlez" else
         "controlez culoarea ${buckets.sorted().joinToString("+") { hueName(it * 15 + 7) }} (banda ${listOf("de sus", "din mijloc", "de jos")[band]}) " +
             "(corelație ${"%.2f".format(confidence)}, mă mișc ×${"%.2f".format(gain)} față de deget)"
 
     fun export(): String = buildString {
-        append("SELF1\n")
+        append("SELF2\n")
         append(buckets.joinToString(",")).append('\t').append(gain).append('\t').append(confidence).append('\t').append(band).append('\n')
         for (b in 0 until FEATURES) append("$b\t${n[b]}\t${mf[b]}\t${mc[b]}\t${sff[b]}\t${scc[b]}\t${sfc[b]}\n")
     }
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "SELF1") return
+        if (lines.firstOrNull() != "SELF2") return
         val head = lines[1].split('\t')
         buckets = head[0].split(',').mapNotNull { it.toIntOrNull() }.toSet()
         gain = head.getOrNull(1)?.toDoubleOrNull() ?: 1.0
