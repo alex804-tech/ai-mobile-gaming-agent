@@ -81,8 +81,13 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     private var holdSince = 0L
     private var lastSelf: MarixVision.SelfBlob? = null
     private var lastControl = 0L
+    private var lastControlStart = 0L
     private var lastAct = 0L
     private var lastBodyTry = 0L
+    // „dacă nu se întâmplă nimic, încearcă altceva”: scena stă pe loc => nu e joc de condus, e un ecran de apăsat
+    private var prevFrame: Frame? = null
+    private var lastSceneMotion = 0L
+    private var controlBlockedUntil = 0L
     private val fingerHist = ArrayDeque<Pair<Long, Float>>()
     private var lastOutcomeTitle = ""
     private var lastSaved = 0L
@@ -112,8 +117,18 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         self.observe(if (holding && !message) fingerX / w else null, stats)
         val me = if (self.known) MarixVision.findSelf(frame.width, frame.height, hH, hS, hV, self.buckets, lastSelf?.cx, skip, self.band) else null
 
+        // scena se mișcă? (drumul curge când alerg; un ecran de final/meniu stă pe loc)
+        if (Vision.diff(prevFrame, frame) > 0.04f) lastSceneMotion = now
+        prevFrame = frame
+        if (mode == "control" && now - lastSceneMotion > 2500 && now - lastControlStart > 2500) {
+            controlBlockedUntil = now + 6000
+            holding = false
+            lastControl = 0L
+        }
+
         // 3. control continuu (alergare, condus)
-        if (me != null && !message) {
+        if (me != null && !message && now >= controlBlockedUntil) {
+            if (mode != "control") lastControlStart = now
             lastSelf = me
             lastControl = now
             eyes.reset()
