@@ -93,3 +93,14 @@ Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în 
 - Problemă hardware: cablul USB se deconectează des; sesiunea 052 pregătită (out: 052_*), de rulat când e stabil.
 - Următorii pași: recunoaștere de formă mai bogată (eventual rețea mică antrenată pe GPU-ul laptopului),
   transfer și pentru semne/lucruri între jocuri, jocul Defold, seif pe server (GitHub).
+
+## 2026-11-29 15:30 — v0.9.2 „îndoială” (autoverificare)
+- Poarta aleasă e verificată: dacă modelul ei (≥5 exemple) nu explică schimbarea (eroare ln>0,4) și alt semn din rând
+  o explică (<0,25) → corectează; dacă nimic nu o explică → NU învață (contor `doubts`, în rezumat).
+- Regresia lucrurilor respinge observațiile absurde: reziduu² > max(9·varianța obișnuită, 0,64).
+- Sesiunea 052 (v0.9.1, cablu stabil): 3 partide / 1 victorie în 60 s; seif 117 KB salvat pe laptop (052_*.json).
+- Probleme deschise: „X” încă învățat ca adunare pe telefon (OCR citește greșit cifre, ex. „+30” pentru „+80”);
+  dușmanii roșii apăreau „buni” (de verificat cu v0.9.2); două tipuri numite „violet” (c8/c9) — nume de culoare.
+- Coada punții: 053_marix.cmd.txt pregătit în outputs (instalează AI-Gaming-Agent-092.apk, 60 s, copii numerotate).
+- Utilizatorul vrea: rapoarte la 10–15 min, sesiuni scurte, memoria păstrată (nu mai reseta fără motiv serios),
+  apoi joc Defold, „învață să învețe”, seif pe server, eventual rețea neuronală antrenată pe GPU-ul laptopului (RTX 5050).
