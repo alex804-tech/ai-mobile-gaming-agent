@@ -130,9 +130,9 @@ class MarixRunnerTest {
         assertTrue("„x” ar trebui să fie înmulțire: ${m.opMeaning('x', times)}", times.multiplicative && times.b in 0.7..1.3)
         assertTrue("„-” ar trebui să scadă: ${m.opMeaning('-', minus)}", minus.predictLog(40.0, 10) < -0.1)
         assertTrue("„÷” ar trebui să micșoreze: ${m.opMeaning('÷', div)}", div.predictLog(40.0, 2) < -0.3)
-        assertTrue("stâlpii mov ar trebui să fie periculoși: ${m.thingEffectPerSecond("c9i")}", m.thingEffectPerSecond("c9i") < -0.3)
-        assertTrue("dușmanii roșii ar trebui să fie periculoși: ${m.thingEffectPerSecond("c0")}", m.thingEffectPerSecond("c0") < -0.3)
-        assertTrue("florile galbene ar trebui să fie inofensive: ${m.thingEffectPerSecond("c2")}", abs(m.thingEffectPerSecond("c2")) < 0.15)
+        assertTrue("stâlpii mov ar trebui să fie periculoși: ${m.thingEffect("c9i")}", m.thingEffect("c9i") < -0.3)
+        assertTrue("dușmanii roșii ar trebui să fie periculoși: ${m.thingEffect("c0")}", m.thingEffect("c0") < -0.3)
+        assertTrue("florile galbene ar trebui să fie inofensive: ${m.thingEffect("c2")}", abs(m.thingEffect("c2")) < 0.15)
         assertTrue("ar trebui să joace mult mai bine decât la întâmplare ($late vs $rnd)", late > rnd + 1.5)
         assertTrue("experiența ar trebui să conteze ($late vs fără memorie $am)", late > am + 0.8)
     }
