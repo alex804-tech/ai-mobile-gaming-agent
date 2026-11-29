@@ -172,6 +172,11 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private var sameReads = 0
     /** unde am văzut prima dată fiecare semn (timp, y) — o poartă vine spre mine de departe; un text „+40” care apare lângă mine nu */
     private val signSeen = HashMap<String, Pair<Long, Float>>()
+    /** semnele văzute recent, cu ultima poziție — ca să aflu prin ce poartă am trecut ÎN MOMENTUL în care se schimbă numărul */
+    private class SeenSign(val sign: SignToken, val firstT: Long, val firstY: Float, var lastT: Long, var lastY: Float, var lastX: Float, var used: Boolean = false)
+    private val seenSigns = HashMap<String, SeenSign>()
+    private var selfXNow = 0.5f
+    private var selfTopNow = 0.7f
     private var stableCount: Int? = null
     private var stableAt = 0L
     private var levelBest = 0
@@ -192,6 +197,14 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         // semnele citite acum câteva sute de ms au coborât între timp: le mutăm unde sunt probabil acum
         val o = if (raw.signs.none { it.ageMs > 0 }) raw else
             raw.copy(signs = raw.signs.map { it.copy(y = it.y + (descent * it.ageMs / 1000.0).toFloat(), ageMs = 0) })
+        selfXNow = o.selfX; selfTopNow = o.selfTop
+        seenSigns.entries.removeAll { o.time - it.value.lastT > 2500 }
+        for (s in o.signs) {
+            val k = "${s.sym}${s.n}@${(s.x * 3).toInt()}"
+            val e = seenSigns[k]
+            if (e == null) seenSigns[k] = SeenSign(s, o.time, s.y, o.time, s.y, s.x)
+            else { e.lastT = o.time; e.lastY = s.y; e.lastX = s.x }
+        }
         // numărul meu: îl credem doar dacă e citit la fel de două ori la rând
         if (o.count != null) {
             // un salt uriaș (×8) e probabil o citire greșită: îl credem doar după 3 citiri la fel
@@ -199,7 +212,12 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             val jump = sc != null && sc > 0 && (o.count > sc * 8 || o.count * 8 < sc)
             sameReads = if (o.count == lastRawCount) sameReads + 1 else 1
             if (o.count == lastRawCount && o.count >= 0 && (!jump || sameReads >= 3)) {
-                if (stableCount != o.count) { log?.invoke("NUMĂR $stableCount → ${o.count}"); stableCount = o.count; stableAt = o.time }
+                if (stableCount != o.count) {
+                    log?.invoke("NUMĂR $stableCount → ${o.count}")
+                    val c0 = stableCount
+                    stableCount = o.count; stableAt = o.time
+                    if (c0 != null) onCountChange(c0, o.count, o.time)
+                }
                 levelBest = max(levelBest, o.count)
             }
             lastRawCount = o.count
@@ -252,12 +270,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             val ov = min(span.second, r) - max(span.first, l)
             if (ov > bestOv) { bestOv = ov; bestSign = s }
         }
-        if (bestSign != null && (recentKeys["sign"] ?: 0L) <= o.time - 700) {
-            recentKeys["sign"] = o.time
-            curSign = true
-            if (before != null) pendingTouches += Touch(o.time, bestSign, before, o.time - stableAt)
-            log?.invoke("TRECERE „${bestSign.text}” la x=${"%.2f".format(o.selfX)} · număr înainte $before (stabil de ${o.time - stableAt} ms)")
-        }
+        if (bestSign != null) curSign = true
 
         // un semn aproape de mine (chiar dacă nu l-am văzut trecând) => schimbarea numărului poate veni de la el
         if (o.signs.any { it.y in o.selfTop - 0.2f..o.selfBottom }) curSign = true
@@ -358,6 +371,26 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val out = DoubleArray(NF)
         for (i in 0 until n) if (abs(m[i][i]) > 1e-12) out[act[i]] = m[i][n] / m[i][i]
         return out
+    }
+
+    /**
+     * Numărul s-a schimbat. Dacă un rând de porți tocmai a ajuns lângă mine (venind de departe), am trecut prin
+     * poarta din dreptul meu (pe orizontală — poziția orizontală a textului e precisă, cea verticală nu).
+     */
+    private fun onCountChange(c0: Int, c1: Int, t: Long) {
+        if (c0 <= 0) return
+        val cands = seenSigns.values.filter {
+            !it.used && t - it.lastT <= 1500 && it.lastY >= selfTopNow - 0.15f && it.lastY - it.firstY >= 0.05f
+        }
+        if (cands.isEmpty()) return
+        val newest = cands.maxOf { it.lastT }
+        val row = cands.filter { it.lastT >= newest - 500 }
+        val chosen = row.minByOrNull { abs(it.lastX - selfXNow) } ?: return
+        row.forEach { it.used = true }
+        curSign = true
+        val m = ops.getOrPut(chosen.sign.sym) { OpModel() }
+        log?.invoke("POARTĂ „${chosen.sign.text}” (din ${row.joinToString { it.sign.text }}) la x=${"%.2f".format(selfXNow)}: $c0 → $c1")
+        if (abs(ln(max(1, c1).toDouble() / c0)) < ln(40.0)) learnOp(m, chosen.sign, c0, c1)
     }
 
     private fun learnOp(m: OpModel, s: SignToken, before: Int, after: Int) {
@@ -493,7 +526,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     /** Recunoaște că a început alt nivel (numărul a revenit mic). */
     fun resetLevel() {
         levelBest = 0; stableCount = null; lastRawCount = null; pendingTouches.clear()
-        exploreUntil = 0L; targetSince = 0L; prev = null; recentKeys.clear(); target = 0.5f; signSeen.clear()
+        exploreUntil = 0L; targetSince = 0L; prev = null; recentKeys.clear(); target = 0.5f; signSeen.clear(); seenSigns.clear()
         slots.clear(); curE = DoubleArray(MAXT); curOn = DoubleArray(MAXT); slotStart = 0L; curSign = false; inContact = emptySet()
     }
 
@@ -530,7 +563,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ memorie
     fun export(): String = buildString {
-        append("RUN6\n")
+        append("RUN7\n")
         append("V\t$descent\t$lateral\t$levels\t$hCur\n")
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
         for ((t, i) in typeIndex) append("Y\t$t\t$i\t${expTotal[i]}\n")
@@ -541,7 +574,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "RUN6") return
+        if (lines.firstOrNull() != "RUN7") return
         for (l in lines.drop(1)) {
             val p = l.split('\t')
             when (p[0]) {
