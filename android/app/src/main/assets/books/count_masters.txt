@@ -1,0 +1,27 @@
+CARTE: Count Masters (Crowd Runner 3D)
+TIP: alergare cu mulțime (runner)
+PACHET: freeplay.crowdrun.com
+CUVINTE: COUNT MASTERS | COUNT MASTER | CROWD
+
+DESCRIERE: EU sunt o MULȚIME de omuleți de aceeași culoare, cu un NUMĂR deasupra (câți oameni am).
+DESCRIERE: SCOPUL: să duc CÂT MAI MULȚI oameni până la capătul drumului. Fiecare om pierdut e rău.
+DESCRIERE: CONTROL: țin degetul apăsat și îl mut constant STÂNGA–DREAPTA; mulțimea aleargă singură înainte.
+DESCRIERE: NIVELUL: drum cu PORȚI (alegi una din rând: +N adună, xN înmulțește, -N scade, ÷N împarte —
+DESCRIERE: alege-o pe cea care dă cei mai mulți oameni), OBSTACOLE care fac oamenii să DISPARĂ (țepi, stâlpi
+DESCRIERE: rotitori, ferăstraie, ciocane, ziduri gri, prăpăstii) — de ocolit, unele se MIȘCĂ deci urmărește-le,
+DESCRIERE: MULȚIMI DUȘMANE de altă culoare (lupta scade din oamenii mei cât au ei), uneori RAMPE care te fac
+DESCRIERE: să sari peste obstacole.
+DESCRIERE: FINALUL: un boss sau o scară/turn de bonus — cu cât ajung cu mai mulți oameni, cu atât câștig mai mult.
+DESCRIERE: Apoi un ecran de REZULTAT (LEVEL COMPLETED / BOSS DEFEATED) cu un indicator (x2 / x5 / x3): apăs când
+DESCRIERE: acul e pe cel mai mare multiplicator, apoi NEXT LEVEL. Uneori o insulă de construit (BUILD) — ies cu
+DESCRIERE: săgeata din colț. La pierdere: LEVEL FAILED → TRY AGAIN.
+
+SCOP: numărul meu cât mai mare la final
+PRUDENT: lucrurile necunoscute din drum sunt probabil obstacole
+PIERDEREA DOARE: 1.5
+SEMN x X × * = înmulțește
+SEMN + = adună
+SEMN - = scade
+SEMN ÷ / = împarte
+BUTON BUN: NEXT LEVEL | TAP TO CONTINUE | TRY AGAIN | NO THANKS | CLAIM | GET | TAP TO CHOOSE
+BUTON RĂU: SKINS | COLOR | SHOP

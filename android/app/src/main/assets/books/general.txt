@@ -1,0 +1,20 @@
+CARTE: Înțelepciune generală despre jocurile mobile
+TIP: general
+# Se folosește pentru ORICE joc. Fiecare regulă e o presupunere de pornire — experiența o poate contrazice.
+
+DESCRIERE: Aproape toate jocurile mobile alternează între GAMEPLAY (ceva se mișcă, eu controlez ceva) și
+DESCRIERE: ECRANE STATICE (meniuri, rezultate, ferestre de colectare, reclame). Pe un ecran static nu am ce
+DESCRIERE: conduce: trebuie să APĂS ceva ca să merg mai departe.
+DESCRIERE: Un „X” într-un cerc, în colțul unei ferestre, de obicei o ÎNCHIDE. Același „x” scris lângă un număr
+DESCRIERE: în timpul jocului (x2, x5) înseamnă ÎNMULȚIRE.
+DESCRIERE: Butoanele care duc mai departe: NEXT, CONTINUE, TAP TO CONTINUE, PLAY, START, CLAIM, COLLECT, GET, OK,
+DESCRIERE: NO THANKS, SKIP, TRY AGAIN, RETRY. Butoanele cu bani reali (prețuri, BUY) NU se apasă niciodată.
+DESCRIERE: Numerele mele care cresc (scor, monede, diamante, oameni) = bine. Cele care scad = rău.
+
+BUTON BUN: NEXT LEVEL | NEXT | CONTINUE | TAP TO CONTINUE | PLAY | START | CLAIM | COLLECT | GET | OK | NO THANKS | SKIP | TRY AGAIN | RETRY | TAP TO PLAY | TAP TO START
+BUTON RĂU: SHOP | STORE | SKINS | SETTINGS | PRIVACY | RATE | MORE GAMES | REMOVE ADS | VIP
+FEREASTRĂ: colțul de sus închide
+SEMN x X × * = înmulțește
+SEMN + = adună
+SEMN - = scade
+SEMN ÷ / = împarte

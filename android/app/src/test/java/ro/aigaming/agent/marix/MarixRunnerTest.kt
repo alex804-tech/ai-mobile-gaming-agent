@@ -173,4 +173,18 @@ class MarixRunnerTest {
         val copy = MarixSelf().apply { import(s.export()) }
         assertEquals(s.buckets, copy.buckets)
     }
+
+    /** Biblioteca: cu cartea jocului, MARIX joacă bine de la primele niveluri (nu mai pierde timp ghicind). */
+    @Test
+    fun theBookGivesATalentFromTheStart() {
+        val book = MarixBook.parse(java.io.File("src/main/assets/books/count_masters.txt").readText())
+        assertEquals(MarixRunner.OpModel.H_MUL, book.signs['x'])
+        assertTrue(book.prudent && book.lossAversion > 1.0)
+        val score = { xs: List<Int> -> xs.map { ln(1.0 + it) }.average() }
+        // primele 5 niveluri, de la zero, cu și fără carte (aceleași niveluri)
+        val withBook = (0 until 8).map { k -> val m = MarixRunner(Random(k)).apply { applyBook(book) }; (0 until 5).map { playLevel(m, Random(it), 3000 + k * 10 + it) } }.flatten()
+        val noBook = (0 until 8).map { k -> val m = MarixRunner(Random(k)); (0 until 5).map { playLevel(m, Random(it), 3000 + k * 10 + it) } }.flatten()
+        println("CARTE: primele niveluri — cu carte ${"%.2f".format(score(withBook))}, fără carte ${"%.2f".format(score(noBook))}")
+        assertTrue("cartea ar trebui să ajute la început", score(withBook) > score(noBook) + 0.2)
+    }
 }

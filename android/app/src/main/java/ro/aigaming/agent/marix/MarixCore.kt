@@ -150,6 +150,19 @@ class MarixCore(
     private var nextId = 1
     /** experiența generală (comună tuturor jocurilor) — dacă e dată, o folosesc și o îmbogățesc */
     var general: MarixGeneral? = null
+    /** cartea din Biblioteca MARIX: butoane bune/rele, colțul ferestrei */
+    var book: MarixBook? = null
+
+    private fun bookPrior(c: Candidate): Double {
+        val b = book ?: return 0.0
+        if (c.kind == Candidate.Kind.TEXT) {
+            val u = c.label.uppercase()
+            if (b.goodButtons.any { u == it || u.contains(it) }) return 0.5
+            if (b.badButtons.any { u == it || u.contains(it) }) return -0.6
+        }
+        if (c.key.startsWith("pc:") && b.windowCornerCloses) return 0.3
+        return 0.0
+    }
     private val conceptOf = HashMap<String, String>()
 
     // acțiunea în curs de evaluare
@@ -272,7 +285,7 @@ class MarixCore(
         for (c in cands) screen.actions.getOrPut(c.key) {
             // titlul ecranului e rar un buton
             val titlePenalty = if (c.kind == Candidate.Kind.TEXT && obs.title.isNotBlank() && c.label == obs.title && !GOOD_WORDS.contains(c.label.uppercase())) 0.2 else 0.0
-            ActionStat(c.key, c.label, priorFor(c) - titlePenalty + (general?.prior(MarixGeneral.concept(c)) ?: 0.0)).also { conceptOf[c.key] = MarixGeneral.concept(c) }
+            ActionStat(c.key, c.label, priorFor(c) - titlePenalty + bookPrior(c) + (general?.prior(MarixGeneral.concept(c)) ?: 0.0)).also { conceptOf[c.key] = MarixGeneral.concept(c) }
         }.label = c.label
 
         // numerele încă se numără singure: aștept să se termine (adesea apare apoi butonul)

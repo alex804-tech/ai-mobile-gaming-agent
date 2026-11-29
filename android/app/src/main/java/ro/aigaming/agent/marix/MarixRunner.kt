@@ -60,6 +60,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         var b = 0.0           // parametrul ipotezei multiplicative libere
             private set
         val n get() = samples.size
+        /** ce spune cartea despre semnul ăsta (-1 = nimic) — punct de pornire, experiența îl poate contrazice */
+        var bookHyp = -1
         val multiplicative get() = hyp in listOf(H_MUL, H_DIV, H_MUL_FREE)
 
         companion object {
@@ -95,7 +97,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         }
 
         fun refit() {
-            if (samples.isEmpty()) { hyp = -1; return }
+            if (samples.isEmpty()) { hyp = bookHyp; return }
             var sDn = 0.0; var sNn = 0.0; var sLl = 0.0; var sLL = 0.0
             for ((c, nn, af) in samples) {
                 sDn += (af - c).toDouble() * nn; sNn += nn.toDouble() * nn
@@ -111,7 +113,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                     val e = predH(h, c.toDouble(), nn) - ln(max(1, af).toDouble() / c)
                     sse += e * e
                 }
-                val score = sse + if (h >= H_ADD_FREE) 0.15 else 0.0   // formulele libere „costă” (Occam)
+                val score = sse + (if (h >= H_ADD_FREE) 0.15 else 0.0) -   // formulele libere „costă” (Occam)
+                    (if (h == bookHyp) 0.3 else 0.0)                          // ce spune cartea are un mic avantaj
                 if (score < bestScore) { bestScore = score; best = h }
             }
             hyp = best
@@ -119,6 +122,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
         fun meaning(): String = when {
             hyp < 0 -> "necunoscut"
+            samples.isEmpty() && hyp == bookHyp -> NAMES[hyp]!! + " (din carte, încă neverificat)"
             hyp == H_ADD_FREE -> "${if (a >= 0) "adună" else "scade"} aproximativ ${"%.2f".format(abs(a))}·n"
             hyp == H_MUL_FREE -> "${if (b >= 0) "înmulțește" else "împarte"} aproximativ (c×n^${"%.2f".format(b)})"
             else -> NAMES[hyp]!!
@@ -150,6 +154,16 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private var slotStart = 0L
     private var curSign = false
     val ops = HashMap<Char, OpModel>()
+    /** cartea din Biblioteca MARIX pentru jocul ăsta (dacă există) */
+    var book: MarixBook? = null
+        private set
+
+    fun applyBook(b: MarixBook?) {
+        book = b
+        for ((sym, m) in ops) { m.bookHyp = b?.signs?.get(sym) ?: -1; m.refit() }
+    }
+
+    private fun op(sym: Char): OpModel = ops.getOrPut(sym) { OpModel().apply { bookHyp = book?.signs?.get(sym) ?: -1; refit() } }
     var descent = 0.30          // cât de repede coboară lucrurile spre mine (ecrane/s)
     var lateral = 0.50          // cât de repede mă pot muta stânga-dreapta (ecrane/s)
     var levels = 0
@@ -303,7 +317,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val due = pendingTouches.filter { o.time - it.time >= 900 }
         pendingTouches.removeAll(due)
         for (t in due) {
-            val m = ops.getOrPut(t.sign.sym) { OpModel() }
+            val m = op(t.sign.sym)
             // scădem ce au făcut lucrurile atinse între timp (dacă știm)
             var adj = 0.0
             for (i in 0 until MAXT) adj += onsetW(i) * t.on[i] + durW(i) * t.exp[i]
@@ -414,7 +428,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             }
         }
         curSign = true
-        val m = ops.getOrPut(chosen.sign.sym) { OpModel() }
+        val m = op(chosen.sign.sym)
         log?.invoke("POARTĂ „${chosen.sign.text}” (din ${row.joinToString { it.sign.text }}) la x=${"%.2f".format(selfXNow)}: $c0 → $c1")
         if (abs(ln(max(1, c1).toDouble() / c0)) < ln(40.0)) learnOp(m, chosen.sign, c0, c1)
     }
@@ -450,14 +464,20 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ decizia: unde să fiu
     private fun effectOfSign(s: SignToken, c: Double): Double {
-        val m = ops[s.sym]
-        val curiosity = 0.25 / (1 + (m?.n ?: 0))
-        return (m?.predictLog(c, s.n) ?: 0.0) + curiosity
+        val m = op(s.sym)
+        val curiosity = if (m.bookHyp >= 0) 0.0 else 0.25 / (1 + m.n)
+        return m.predictLog(c, s.n) + curiosity
     }
 
     private fun effectOfThing(type: String, passSec: Double): Double {
         val i = typeIndex[type]
         val seen = if (i == null) 0.0 else expTotal[i]
+        val b = book
+        if (b != null && b.prudent) {
+            // cartea: lucrurile necunoscute din drum sunt probabil obstacole — prudență până aflu sigur
+            val w = seen / (seen + 2.0)
+            return w * (if (i == null) 0.0 else perPass(i, passSec)) + (1 - w) * -0.15
+        }
         val curiosity = 0.08 / (1 + seen * 3)
         return (if (i == null) 0.0 else perPass(i, passSec)) + curiosity
     }
@@ -495,7 +515,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                 // un bonus contează doar dacă intru bine în el; un pericol contează și dacă doar îl ating
                 val inside = if (it.eff >= 0) p >= it.xL + o.selfHalfW * 0.25f && p <= it.xR - o.selfHalfW * 0.25f
                 else p >= it.xL - margin && p <= it.xR + margin
-                if (inside) s += it.eff * exp(-it.dist / tau)
+                // pierderea doare mai mult decât un câștig egal (din carte)
+                if (inside) s += (if (it.eff < 0) it.eff * (book?.lossAversion ?: 1.0) else it.eff) * exp(-it.dist / tau)
             }
             return s
         }
@@ -627,5 +648,6 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         }
         wts = solve()
         refreshStats()
+        applyBook(book)
     }
 }

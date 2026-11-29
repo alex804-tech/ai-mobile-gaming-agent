@@ -6,6 +6,7 @@ import org.json.JSONObject
 import ro.aigaming.agent.control.GameAccessibilityService
 import ro.aigaming.agent.marix.Candidate
 import ro.aigaming.agent.marix.MarixCore
+import ro.aigaming.agent.marix.MarixBook
 import ro.aigaming.agent.marix.MarixDecision
 import ro.aigaming.agent.marix.MarixGeneral
 import ro.aigaming.agent.marix.MarixObservation
@@ -53,6 +54,21 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         m.log = { android.util.Log.i("AIAgent", "RUN $it") }
     }
     private val eyes = MarixPerception()
+
+    // Biblioteca MARIX: cartea generală + cartea jocului (din assets/books), ca „talent” de pornire
+    private val book: MarixBook? = run {
+        val am = memory.appContext.assets
+        val all = (am.list("books") ?: emptyArray()).mapNotNull { f ->
+            runCatching { f to MarixBook.parse(am.open("books/$f").bufferedReader().readText()) }.getOrNull()
+        }
+        val general = all.firstOrNull { it.first == "general.txt" }?.second
+        val game = all.filter { it.first != "general.txt" }.map { it.second }.firstOrNull { it.matches(ctx.packageName, ctx.gameName) }
+        MarixBook.merge(general, game)
+    }
+    init {
+        runner.applyBook(book)
+        core.book = book
+    }
 
     private fun load(key: String): String? = memory.strategyState(key).optString("data").takeIf { it.isNotBlank() }
     private fun saveAll() {
@@ -331,7 +347,8 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         (if (ocr == null) " · ⚠ citirea textului indisponibilă" else "")
 
     override fun knowledgeRules(): List<String> =
-        listOf("EU = " + self.describe()) + runner.rules() + core.rules(10) + general.rules() + (runner.lessons.takeLast(3) + core.lessons.takeLast(3))
+        listOfNotNull(book?.let { "📖 CARTE: ${it.name}" + if (it.type.isNotBlank()) " (${it.type})" else "" }) +
+            listOf("EU = " + self.describe()) + runner.rules() + core.rules(10) + general.rules() + (runner.lessons.takeLast(3) + core.lessons.takeLast(3))
 
     override fun currentPlan(): String = plan
 }
