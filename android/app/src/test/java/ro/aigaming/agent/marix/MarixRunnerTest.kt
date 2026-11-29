@@ -1,0 +1,166 @@
+package ro.aigaming.agent.marix
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Un joc de alergare simulat, cu reguli ASCUNSE de MARIX:
+ *  - porți cu semne: „+” adună, „x” înmulțește, „-” scade, „÷” împarte (MARIX nu știe ce înseamnă simbolurile);
+ *  - stâlpi mov („c9i”) care omoară 40% din mulțime;
+ *  - flori galbene („c2”) care nu fac nimic.
+ * Verificăm că învață singur sensul semnelor, pericolele și că joacă tot mai bine.
+ */
+class MarixRunnerTest {
+
+    private class Obj(val type: String, val xL: Float, val xR: Float, var yB: Float, val h: Float,
+                      val sym: Char? = null, val n: Int = 0) { var done = false }
+
+    private class World(val rnd: Random) {
+        var t = 0L
+        var selfX = 0.5f
+        var count = 10
+        val objs = ArrayList<Obj>()
+        var rowsLeft = 10
+        var nextRow = 0L
+        val selfTop = 0.72f
+        val speed = 0.32f
+
+        fun gate(xL: Float, xR: Float): Obj {
+            val (sym, n) = when (rnd.nextInt(4)) {
+                0 -> '+' to (5 + rnd.nextInt(26))
+                1 -> 'x' to (2 + rnd.nextInt(3))
+                2 -> '-' to (5 + rnd.nextInt(16))
+                else -> '÷' to (2 + rnd.nextInt(2))
+            }
+            return Obj("c6l", xL, xR, 0.12f, 0.08f, sym, n)
+        }
+
+        fun spawnRow() {
+            when (rnd.nextInt(3)) {
+                0 -> { objs += gate(0.08f, 0.48f); objs += gate(0.52f, 0.92f) }
+                1 -> repeat(1 + rnd.nextInt(2)) { val x = 0.12f + rnd.nextFloat() * 0.62f; objs += Obj("c9i", x, x + 0.14f, 0.12f, 0.1f) }
+                else -> repeat(2) { val x = 0.1f + rnd.nextFloat() * 0.75f; objs += Obj("c2", x, x + 0.08f, 0.12f, 0.04f) }
+            }
+        }
+
+        fun obs(): RunnerObs {
+            val things = objs.filter { it.yB < 0.95f }.map { SeenThing(it.type, it.xL, it.xR, it.yB - it.h, it.yB) }
+            val signs = objs.filter { it.sym != null && it.yB < 0.95f }.map {
+                SignToken(it.sym!!, it.n, (it.xL + it.xR) / 2, it.yB - it.h / 2, "${it.sym}${it.n}")
+            }
+            return RunnerObs(t, selfX, 0.08f, selfTop, selfTop + 0.1f, count, things, signs)
+        }
+
+        /** Avansează 50 ms; întoarce true când nivelul s-a terminat. */
+        fun tick(targetX: Float): Boolean {
+            t += 50
+            val d = targetX - selfX
+            selfX += d.coerceIn(-0.03f, 0.03f) // 0,6 ecrane/s
+            if (t >= nextRow && rowsLeft > 0) { spawnRow(); rowsLeft--; nextRow = t + 1300 }
+            val gatesCrossing = ArrayList<Obj>()
+            for (o in objs) {
+                val before = o.yB
+                o.yB += speed * 0.05f
+                if (!o.done && before < selfTop && o.yB >= selfTop) {
+                    o.done = true
+                    val ov = min(o.xR, selfX + 0.06f) - max(o.xL, selfX - 0.06f)
+                    if (ov <= 0f) continue
+                    when (o.type) {
+                        "c9i" -> count = (count * 0.6).toInt()
+                        "c6l" -> gatesCrossing += o
+                    }
+                }
+            }
+            gatesCrossing.maxByOrNull { min(it.xR, selfX + 0.06f) - max(it.xL, selfX - 0.06f) }?.let { g ->
+                count = when (g.sym) {
+                    '+' -> count + g.n
+                    'x' -> count * g.n
+                    '-' -> count - g.n
+                    else -> count / g.n
+                }
+            }
+            count = count.coerceAtLeast(0)
+            objs.removeAll { it.yB > 1.0f }
+            return count == 0 || (rowsLeft == 0 && objs.isEmpty())
+        }
+    }
+
+    private fun playLevel(m: MarixRunner?, rnd: Random, seed: Int): Int {
+        val w = World(Random(seed))
+        var target = 0.5f
+        var steps = 0
+        while (steps++ < 4000) {
+            if (m != null) target = m.step(w.obs()).targetX
+            else if (steps % 20 == 0) target = 0.1f + rnd.nextFloat() * 0.8f
+            if (w.tick(target)) break
+        }
+        repeat(25) { w.t += 50; m?.step(w.obs()) } // să vadă și efectele de la final
+        m?.endLevel(w.count > 0)
+        m?.resetLevel()
+        return w.count
+    }
+
+    @Test
+    fun learnsWhatSignsMeanAndWhatIsDangerous() {
+        val m = MarixRunner(Random(1))
+        val results = (0 until 60).map { playLevel(m, Random(it), 1000 + it) }
+        val random = (0 until 20).map { playLevel(null, Random(500 + it), 1040 + it) }
+        val score = { xs: List<Int> -> xs.map { ln(1.0 + it) }.average() }
+        val early = score(results.take(10)); val late = score(results.takeLast(20)); val rnd = score(random)
+        println("ALERGARE: primele 10 niveluri ln(armată)=${"%.2f".format(early)}, ultimele 20=${"%.2f".format(late)}, la întâmplare=${"%.2f".format(rnd)}")
+        println("ARMATĂ FINALĂ (ultimele 20): ${results.takeLast(20)}  · la întâmplare: $random")
+        m.rules().forEach { println("  $it") }
+
+        val plus = m.ops['+']!!; val times = m.ops['x']!!; val minus = m.ops['-']!!; val div = m.ops['÷']!!
+        assertTrue("„+” ar trebui să fie adunare: ${m.opMeaning('+', plus)}", !plus.multiplicative && plus.a in 0.7..1.3)
+        assertTrue("„x” ar trebui să fie înmulțire: ${m.opMeaning('x', times)}", times.multiplicative && times.b in 0.7..1.3)
+        assertTrue("„-” ar trebui să scadă: ${m.opMeaning('-', minus)}", minus.predictLog(40.0, 10) < -0.1)
+        assertTrue("„÷” ar trebui să micșoreze: ${m.opMeaning('÷', div)}", div.predictLog(40.0, 2) < -0.3)
+        assertTrue("stâlpii mov ar trebui să fie periculoși", (m.things["c9i"]?.mean ?: 0.0) < -0.2)
+        assertTrue("florile galbene ar trebui să fie inofensive", abs(m.things["c2"]?.mean ?: 0.0) < 0.15)
+        assertTrue("ar trebui să joace mult mai bine decât la întâmplare ($late vs $rnd)", late > rnd + 1.0)
+        assertTrue("ar trebui să se îmbunătățească ($early → $late)", late > early + 0.3)
+    }
+
+    @Test
+    fun runnerMemorySurvivesRestart() {
+        val m = MarixRunner(Random(2))
+        repeat(15) { playLevel(m, Random(it), 2000 + it) }
+        val copy = MarixRunner(Random(3)).apply { import(m.export()) }
+        assertEquals(m.rules(), copy.rules())
+    }
+
+    @Test
+    fun discoversWhatItControls() {
+        val s = MarixSelf()
+        val rnd = Random(5)
+        var selfC = 0.5f
+        var gateC = 0.3f
+        for (i in 0 until 200) {
+            val t = i * 0.05
+            val finger = (0.5 + 0.3 * sin(2 * PI * t / 1.3)).toFloat()
+            selfC += 0.35f * (finger - selfC)                       // „eu” urmează degetul, cu întârziere
+            gateC = (gateC + (rnd.nextFloat() - 0.5f) * 0.02f).coerceIn(0.1f, 0.9f)
+            val count = IntArray(MarixSelf.BUCKETS); val cx = FloatArray(MarixSelf.BUCKETS)
+            count[15] = 300; cx[15] = selfC + (rnd.nextFloat() - 0.5f) * 0.02f   // albastru (225°) = mulțimea
+            count[14] = 80; cx[14] = selfC + (rnd.nextFloat() - 0.5f) * 0.05f    // umbra ei
+            count[13] = 250; cx[13] = gateC                                       // porți turcoaz
+            count[18] = 400; cx[18] = 0.5f + (rnd.nextFloat() - 0.5f) * 0.01f   // fundal mov
+            s.observe(finger, MarixSelf.HueStats(count, cx, 2000))
+        }
+        println("CORP: ${s.describe()}")
+        assertTrue("ar trebui să descopere că e albastru: ${s.buckets}", 15 in s.buckets)
+        assertTrue("porțile nu sunt „eu”: ${s.buckets}", 13 !in s.buckets && 18 !in s.buckets)
+        assertTrue("câștig ~1: ${s.gain}", s.gain in 0.6..1.4)
+        val copy = MarixSelf().apply { import(s.export()) }
+        assertEquals(s.buckets, copy.buckets)
+    }
+}

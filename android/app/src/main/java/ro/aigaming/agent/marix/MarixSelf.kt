@@ -1,0 +1,136 @@
+package ro.aigaming.agent.marix
+
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * „Cine sunt eu?” — MARIX descoperă SINGUR ce controlează pe ecran, ca un bebeluș care își mișcă mâna
+ * și vede ce se mișcă odată cu ea.
+ *
+ * Nu știe dinainte nicio culoare. Mișcă degetul stânga–dreapta („bâlbâială motorie”) și urmărește,
+ * pentru fiecare nuanță de culoare din partea de jos a ecranului, unde e centrul ei. Nuanța a cărei poziție
+ * urmează degetul (corelație mare) = „eu”. Panta relației = cât de mult mă mișc când mișc degetul (câștigul).
+ */
+class MarixSelf {
+    companion object {
+        const val BUCKETS = 24              // nuanțe de câte 15°
+        private const val DECAY = 0.985     // memoria statisticilor (se adaptează dacă jocul se schimbă)
+        private const val MIN_SAMPLES = 25
+        private const val MIN_CORR = 0.7
+    }
+
+    /** Ce vede: pentru fiecare nuanță, câți pixeli și centrul pe orizontală (0..1). */
+    class HueStats(val count: IntArray, val cx: FloatArray, val total: Int)
+
+    // statistici pe nuanță: medii mobile + covarianțe (deget, poziție)
+    private val n = DoubleArray(BUCKETS)
+    private val mf = DoubleArray(BUCKETS)
+    private val mc = DoubleArray(BUCKETS)
+    private val sff = DoubleArray(BUCKETS)
+    private val scc = DoubleArray(BUCKETS)
+    private val sfc = DoubleArray(BUCKETS)
+
+    var buckets: Set<Int> = emptySet()
+        private set
+    var gain = 1.0
+        private set
+    var confidence = 0.0
+        private set
+    val known: Boolean get() = buckets.isNotEmpty()
+
+    /** Un pas: unde e degetul (0..1, null dacă nu ține apăsat) și ce culori sunt jos. */
+    fun observe(fingerX: Float?, s: HueStats) {
+        if (fingerX == null || s.total <= 0) return
+        val minPx = maxOf(6, (s.total * 0.004f).toInt())
+        for (b in 0 until BUCKETS) {
+            if (s.count[b] < minPx) continue
+            val f = fingerX.toDouble()
+            val c = s.cx[b].toDouble()
+            n[b] = n[b] * DECAY + 1.0
+            val a = 1.0 / n[b].coerceAtLeast(1.0)
+            // medii mobile, apoi abaterile față de ele (scoate „poziția medie”, rămâne mișcarea)
+            mf[b] += a * (f - mf[b]); mc[b] += a * (c - mc[b])
+            val df = f - mf[b]; val dc = c - mc[b]
+            sff[b] = sff[b] * DECAY + df * df
+            scc[b] = scc[b] * DECAY + dc * dc
+            sfc[b] = sfc[b] * DECAY + df * dc
+        }
+        recompute()
+    }
+
+    fun correlation(b: Int): Double {
+        if (n[b] < MIN_SAMPLES || sff[b] < 1e-4 || scc[b] < 1e-5) return 0.0
+        return sfc[b] / sqrt(sff[b] * scc[b])
+    }
+
+    private fun recompute() {
+        var best = -1
+        var bestC = 0.0
+        for (b in 0 until BUCKETS) { val c = correlation(b); if (c > bestC) { bestC = c; best = b } }
+        if (best < 0 || bestC < MIN_CORR) {
+            // dacă „eu” nu mai răspunde deloc (alt joc / alt aspect), uităm treptat
+            if (known && buckets.all { correlation(it) < 0.3 && n[it] > MIN_SAMPLES }) { buckets = emptySet(); confidence = 0.0 }
+            return
+        }
+        // vecinii cu corelație apropiată fac parte tot din „eu” (o culoare se întinde pe 2 nuanțe)
+        val set = HashSet<Int>()
+        set += best
+        for (d in listOf(-1, 1)) {
+            val nb = (best + d + BUCKETS) % BUCKETS
+            if (correlation(nb) >= bestC * 0.75) set += nb
+        }
+        buckets = set
+        confidence = bestC
+        gain = (sfc[best] / sff[best]).coerceIn(0.2, 4.0)
+    }
+
+    fun describe(): String = if (!known) "încă nu știu ce controlez" else
+        "controlez culoarea ${buckets.sorted().joinToString("+") { hueName(it * 15 + 7) }} " +
+            "(corelație ${"%.2f".format(confidence)}, mă mișc ×${"%.2f".format(gain)} față de deget)"
+
+    fun export(): String = buildString {
+        append("SELF1\n")
+        append(buckets.joinToString(",")).append('\t').append(gain).append('\t').append(confidence).append('\n')
+        for (b in 0 until BUCKETS) append("$b\t${n[b]}\t${mf[b]}\t${mc[b]}\t${sff[b]}\t${scc[b]}\t${sfc[b]}\n")
+    }
+
+    fun import(text: String) {
+        val lines = text.lines()
+        if (lines.firstOrNull() != "SELF1") return
+        val head = lines[1].split('\t')
+        buckets = head[0].split(',').mapNotNull { it.toIntOrNull() }.toSet()
+        gain = head.getOrNull(1)?.toDoubleOrNull() ?: 1.0
+        confidence = head.getOrNull(2)?.toDoubleOrNull() ?: 0.0
+        for (l in lines.drop(2)) {
+            val p = l.split('\t')
+            if (p.size < 7) continue
+            val b = p[0].toIntOrNull() ?: continue
+            if (b !in 0 until BUCKETS) continue
+            n[b] = p[1].toDouble(); mf[b] = p[2].toDouble(); mc[b] = p[3].toDouble()
+            sff[b] = p[4].toDouble(); scc[b] = p[5].toDouble(); sfc[b] = p[6].toDouble()
+        }
+    }
+}
+
+/** Nume de culoare în română pentru o nuanță (doar pentru explicații). */
+fun hueName(h: Int): String {
+    val x = ((h % 360) + 360) % 360
+    return when {
+        x < 15 || x >= 345 -> "roșu"
+        x < 45 -> "portocaliu"
+        x < 70 -> "galben"
+        x < 100 -> "lime"
+        x < 150 -> "verde"
+        x < 180 -> "verde-albastru"
+        x < 205 -> "turcoaz"
+        x < 245 -> "albastru"
+        x < 275 -> "mov"
+        x < 315 -> "violet"
+        else -> "roz"
+    }
+}
+
+/** Mică utilitate pentru explicații: semnul unei valori ca text. */
+internal fun signed(v: Double) = (if (v >= 0) "+" else "") + "%.2f".format(v)
+
+internal fun absf(v: Float) = abs(v)
