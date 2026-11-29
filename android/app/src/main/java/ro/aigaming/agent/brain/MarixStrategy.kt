@@ -141,8 +141,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
                 if (hS[i] >= 0.3f) bub[(hH[i] / 15f).toInt().coerceIn(0, MarixSelf.BUCKETS - 1)]++
             }
             val bubTop = bub.indices.maxByOrNull { bub[it] }!!
-            val dist = minOf(abs(bubTop - top), MarixSelf.BUCKETS - abs(bubTop - top))
-            if (bub[bubTop] < 2 || dist > 2) continue
+            if (bub[bubTop] < 2) continue   // numărul stă într-o bulă colorată (culoarea ei poate diferi de a mea)
             if (cy > bestY) {
                 bestY = cy
                 val set = HashSet<Int>(); set += top
@@ -271,10 +270,12 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
                 if (sg != null) { signs += SignToken(sg.first, sg.second, x, y, wd.text.trim(), age); continue }
                 val t = wd.text.trim()
                 if (t.isEmpty() || t.length > 5 || !t.all { it.isDigit() }) continue
-                // „numărul meu” = cifrele care stau lângă mine (deasupra sau pe mine), într-o bulă de CULOAREA MEA
+                // „numărul meu” = cifrele CHIAR deasupra mea (orice culoare are bula — skinul se poate schimba);
+                // mai departe de mine, doar dacă bula are culoarea mea (ca să nu iau numărul unui dușman)
                 if (abs(x - me.cx) > 0.15f || y < me.yT - 0.15f || y > me.yB) continue
-                if (!wearsMyColor(frame, wd.box)) continue
-                val d = abs(x - me.cx) + abs(y - me.yT)
+                val rightAbove = abs(x - me.cx) < 0.08f && y in me.yT - 0.12f..me.yT + 0.04f
+                if (!rightAbove && !wearsMyColor(frame, wd.box)) continue
+                val d = abs(x - me.cx) + abs(y - me.yT) - (if (rightAbove) 0.5f else 0f)
                 if (d < bestD) { bestD = d; count = t.toIntOrNull() }
             }
         }
