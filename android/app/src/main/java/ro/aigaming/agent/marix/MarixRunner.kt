@@ -126,22 +126,26 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     // ------------------------------------------------------------------ învățare: atingeri → efecte
     private fun detectAndResolveTouches(o: RunnerObs): String? {
         val before = stableCount
-        val zoneTop = o.selfTop - 0.03f
+        val zoneTop = o.selfTop - 0.005f
         val zoneBot = o.selfTop + 0.05f
         val l = o.selfX - o.selfHalfW * 0.8f
         val r = o.selfX + o.selfHalfW * 0.8f
         if (before != null) {
             val carriers = HashSet<SeenThing>()
+            // trec printr-o singură poartă odată: cea în care intru cel mai mult, în momentul trecerii
+            var bestSign: SignToken? = null
+            var bestOv = 0f
             for (s in o.signs) {
                 val span = signSpan(o, s)
                 carrierOf(o, s)?.let { carriers += it }
                 val sy = carrierOf(o, s)?.yB ?: (s.y + 0.03f)
                 if (sy !in zoneTop..zoneBot) continue
-                if (span.second < l || span.first > r) continue
-                val k = "s:${s.sym}${s.n}"
-                if ((recentKeys[k] ?: 0L) > o.time - 900) continue
-                recentKeys[k] = o.time
-                pendingTouches += Touch(o.time, null, s, before)
+                val ov = min(span.second, r) - max(span.first, l)
+                if (ov > bestOv) { bestOv = ov; bestSign = s }
+            }
+            if (bestSign != null && (recentKeys["sign"] ?: 0L) <= o.time - 700) {
+                recentKeys["sign"] = o.time
+                pendingTouches += Touch(o.time, null, bestSign, before)
             }
             for (t in o.things) {
                 if (t in carriers) continue
@@ -159,7 +163,13 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val due = pendingTouches.filter { o.time - it.time >= 900 }
         if (due.isEmpty()) return null
         pendingTouches.removeAll(due)
-        val groups = due.groupBy { it.time / 1000 }   // atingeri aproape simultane împart efectul
+        // atingeri aproape simultane (sub 0,4 s) împart efectul
+        val groups = LinkedHashMap<Long, MutableList<Touch>>()
+        var g0 = Long.MIN_VALUE
+        for (t in due.sortedBy { it.time }) {
+            if (g0 == Long.MIN_VALUE || t.time - g0 > 400) g0 = t.time
+            groups.getOrPut(g0) { ArrayList() } += t
+        }
         for ((_, g) in groups) {
             val b = g.minByOrNull { it.time }!!.before
             if (b <= 0) continue
