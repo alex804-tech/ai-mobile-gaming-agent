@@ -154,7 +154,9 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     // E efectul total al trecerii (un singur număr pe tip de lucru) — mult mai sigur decât regresia pe intervale
     // de 0,3 s, unde o singură pierdere se „împrăștie” pe zeci de parametri și se pierde în zgomot.
     private class ContactEvent(val start: Long, val before: Int, val types: MutableSet<Int>, var lastContact: Long, var tainted: Boolean = false)
-    private var openEvent: ContactEvent? = null
+    private val openEvents = ArrayList<ContactEvent>()
+    /** când am identificat ultima dată trecerea printr-o poartă */
+    private var lastGateAt = 0L
     private val evA = Array(MAXT) { DoubleArray(MAXT) }
     private val evB = DoubleArray(MAXT)
     private val evN = DoubleArray(MAXT)
@@ -305,7 +307,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             val ov = min(span.second, r) - max(span.first, l)
             if (ov > bestOv) { bestOv = ov; bestSign = s }
         }
-        if (bestSign != null) curSign = true
+        if (bestSign != null) { curSign = true; lastGateAt = o.time }
 
         // un semn aproape de mine (chiar dacă nu l-am văzut trecând) => schimbarea numărului poate veni de la el
         if (o.signs.any { it.y in o.selfTop - 0.2f..o.selfBottom }) curSign = true
@@ -317,8 +319,9 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             if (t !in inContact) { curOn[i] += 1.0; for (pt in pendingTouches) pt.on[i] += 1.0 }
             for (pt in pendingTouches) pt.exp[i] += dt
         }
+        val freshTouch = now - inContact
         inContact = now
-        trackEvent(o, now)
+        trackEvent(o, now, freshTouch)
 
         // 3. la fiecare 0,3 s: un exemplu pentru regresie (cu 0,3 s întârziere pentru citirea numărului)
         var hit: String? = null
@@ -400,26 +403,28 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         return null
     }
 
-    private fun trackEvent(o: RunnerObs, now: Set<String>) {
+    private fun trackEvent(o: RunnerObs, now: Set<String>, fresh: Set<String>) {
+        // un episod începe la fiecare atingere NOUĂ (dacă știu proaspăt câți sunt) și se încheie după ~1,6 s,
+        // când citesc din nou numărul: ce am atins în prima secundă e „vinovat” de diferență
         val ids = now.mapNotNull { idx(it) }
-        val ev = openEvent
-        if (ev == null) {
-            val sc = stableCount
-            // încep un episod doar dacă știu PROASPĂT câți sunt chiar acum
-            if (ids.isNotEmpty() && sc != null && sc > 0 && o.time - lastReadAt < 600)
-                openEvent = ContactEvent(o.time, sc, ids.toMutableSet(), o.time, tainted = curSign)
-            return
+        val newIds = fresh.mapNotNull { idx(it) }
+        val sc0 = stableCount
+        if (newIds.isNotEmpty() && sc0 != null && sc0 > 0 && o.time - lastReadAt < 600) {
+            val recent = openEvents.lastOrNull()?.takeIf { o.time - it.start < 400 }
+            if (recent != null) recent.types += newIds
+            else if (openEvents.size < 6) openEvents += ContactEvent(o.time, sc0, newIds.toMutableSet(), o.time)
         }
-        if (ids.isNotEmpty()) { ev.types += ids; ev.lastContact = o.time }
-        if (curSign) ev.tainted = true            // am trecut și printr-o poartă: nu știu ce a făcut fiecare
-        val quiet = o.time - ev.lastContact
-        // n-am mai citit numărul, sau ating ceva încontinuu (fundal): episodul nu mă învață nimic
-        if (quiet > 3500 || o.time - ev.start > 5000) { openEvent = null; return }   // n-am mai citit numărul: nu învăț nimic
-        // gata: nimic atins de 0,7 s și numărul citit proaspăt, neschimbat de 0,3 s (pierderea s-a terminat)
-        val sc = stableCount ?: return
-        if (quiet < 700 || o.time - lastReadAt > 300 || o.time - stableAt < 300) return
-        openEvent = null
-        if (!ev.tainted) learnEvent(ev, sc)
+        val iter = openEvents.iterator()
+        while (iter.hasNext()) {
+            val ev = iter.next()
+            if (o.time - ev.start < 1000) ev.types += ids
+            if (o.time - lastGateAt < 1200 && lastGateAt >= ev.start - 300) ev.tainted = true   // a trecut și printr-o poartă
+            if (o.time - ev.start > 3500) { iter.remove(); continue }                          // n-am mai citit numărul
+            val sc = stableCount ?: continue
+            if (o.time - ev.start < 1600 || o.time - lastReadAt > 300 || o.time - stableAt < 300) continue
+            iter.remove()
+            if (!ev.tainted) learnEvent(ev, sc)
+        }
     }
 
     private fun learnEvent(ev: ContactEvent, after: Int) {
@@ -523,6 +528,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             }
         }
         curSign = true
+        lastGateAt = t
         val m = op(chosen.sign.sym)
         log?.invoke("POARTĂ „${chosen.sign.text}” (din ${row.joinToString { it.sign.text }}) la x=${"%.2f".format(selfXNow)}: $c0 → $c1")
         if (abs(ln(max(1, c1).toDouble() / c0)) < ln(40.0)) learnOp(m, chosen.sign, c0, c1)
@@ -672,8 +678,9 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ nivel terminat
     fun endLevel(won: Boolean) {
-        openEvent?.let { ev -> if (!won && !ev.tainted) learnEvent(ev, 0) }
-        openEvent = null
+        // nivel pierdut cât eram în contact: lucrul (lucrurile) atins(e) chiar atunci m-a(u) costat tot
+        if (!won) openEvents.lastOrNull()?.let { ev -> if (!ev.tainted) learnEvent(ev, 0) }
+        openEvents.clear()
         val final = max(levelBest, stableCount ?: 0)
         val reward = if (won) ln(1.0 + final) else 0.0
         hN[hCur]++; hSum[hCur] += reward
@@ -696,7 +703,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         levelBest = 0; stableCount = null; lastRawCount = null; pendingTouches.clear()
         exploreUntil = 0L; targetSince = 0L; prev = null; recentKeys.clear(); target = 0.5f; signSeen.clear(); seenSigns.clear()
         slots.clear(); curE = DoubleArray(MAXT); curOn = DoubleArray(MAXT); slotStart = 0L; curSign = false; inContact = emptySet()
-        openEvent = null
+        openEvents.clear()
     }
 
     // ------------------------------------------------------------------ explicații (limbajul MARIX)
