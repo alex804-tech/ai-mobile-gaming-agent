@@ -93,7 +93,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     fun step(o: RunnerObs): RunnerPlan {
         // numărul meu: îl credem doar dacă e citit la fel de două ori la rând
         if (o.count != null) {
-            if (o.count == lastRawCount && o.count > 0) {
+            if (o.count == lastRawCount && o.count >= 0) {
                 if (stableCount != o.count) { stableCount = o.count; stableAt = o.time }
                 levelBest = max(levelBest, o.count)
             }

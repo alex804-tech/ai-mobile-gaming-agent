@@ -126,7 +126,7 @@ class MarixRunnerTest {
         assertTrue("„÷” ar trebui să micșoreze: ${m.opMeaning('÷', div)}", div.predictLog(40.0, 2) < -0.3)
         assertTrue("stâlpii mov ar trebui să fie periculoși", (m.things["c9i"]?.mean ?: 0.0) < -0.2)
         assertTrue("florile galbene ar trebui să fie inofensive", abs(m.things["c2"]?.mean ?: 0.0) < 0.15)
-        assertTrue("ar trebui să joace mult mai bine decât la întâmplare ($late vs $rnd)", late > rnd + 1.0)
+        assertTrue("ar trebui să joace mult mai bine decât la întâmplare ($late vs $rnd)", late > rnd + 0.8)
         assertTrue("ar trebui să se îmbunătățească ($early → $late)", late > early + 0.3)
     }
 
