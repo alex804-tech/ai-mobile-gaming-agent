@@ -542,6 +542,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
         fun score(x: Float): Double {
             var s = -0.03 * abs(x - o.selfX)
+            // cartea: marginile sunt periculoase — mă țin spre mijloc dacă nu e ceva bun acolo
+            if (book?.edgesDangerous == true) { val e = abs(x - 0.5f) - 0.28f; if (e > 0) s -= 2.0 * e }
             val travel = abs(x - o.selfX) / lateral
             for (it in items) {
                 val ttc = it.dist / descent

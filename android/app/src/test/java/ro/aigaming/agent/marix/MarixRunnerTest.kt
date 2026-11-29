@@ -179,7 +179,7 @@ class MarixRunnerTest {
     fun theBookGivesATalentFromTheStart() {
         val book = MarixBook.parse(java.io.File("src/main/assets/books/count_masters.txt").readText())
         assertEquals(MarixRunner.OpModel.H_MUL, book.signs['x'])
-        assertTrue(book.prudent && book.lossAversion > 1.0 && book.selfHasNumber)
+        assertTrue(book.prudent && book.lossAversion > 1.0 && book.selfHasNumber && book.edgesDangerous)
         val score = { xs: List<Int> -> xs.map { ln(1.0 + it) }.average() }
         // primele 5 niveluri, de la zero, cu și fără carte (aceleași niveluri)
         val withBook = (0 until 8).map { k -> val m = MarixRunner(Random(k)).apply { applyBook(book) }; (0 until 5).map { playLevel(m, Random(it), 3000 + k * 10 + it) } }.flatten()
