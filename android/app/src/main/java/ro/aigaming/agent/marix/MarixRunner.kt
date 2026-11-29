@@ -106,6 +106,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private val pendingTouches = ArrayList<Touch>()
     private val recentKeys = HashMap<String, Long>()
     private var lastRawCount: Int? = null
+    private var sameReads = 0
     private var stableCount: Int? = null
     private var stableAt = 0L
     private var levelBest = 0
@@ -126,7 +127,11 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             raw.copy(signs = raw.signs.map { it.copy(y = it.y + (descent * it.ageMs / 1000.0).toFloat(), ageMs = 0) })
         // numărul meu: îl credem doar dacă e citit la fel de două ori la rând
         if (o.count != null) {
-            if (o.count == lastRawCount && o.count >= 0) {
+            // un salt uriaș (×8) e probabil o citire greșită: îl credem doar după 3 citiri la fel
+            val sc = stableCount
+            val jump = sc != null && sc > 0 && (o.count > sc * 8 || o.count * 8 < sc)
+            sameReads = if (o.count == lastRawCount) sameReads + 1 else 1
+            if (o.count == lastRawCount && o.count >= 0 && (!jump || sameReads >= 3)) {
                 if (stableCount != o.count) { stableCount = o.count; stableAt = o.time }
                 levelBest = max(levelBest, o.count)
             }
@@ -182,6 +187,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             if (before != null) pendingTouches += Touch(o.time, bestSign, before, o.time - stableAt)
         }
 
+        // un semn aproape de mine (chiar dacă nu l-am văzut trecând) => schimbarea numărului poate veni de la el
+        if (o.signs.any { it.y in o.selfTop - 0.2f..o.selfBottom }) curSign = true
         // 2. contactul cu lucrurile: atingeri noi + secunde de contact
         val now = contacts(o, carriers)
         for (t in now) {

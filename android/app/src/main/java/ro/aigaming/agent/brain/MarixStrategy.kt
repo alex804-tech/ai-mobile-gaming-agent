@@ -71,6 +71,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     private var lastControl = 0L
     private var lastAct = 0L
     private var lastBodyTry = 0L
+    private val fingerHist = ArrayDeque<Pair<Long, Float>>()
     private var lastOutcomeTitle = ""
     private var lastSaved = 0L
     private var plan = ""
@@ -167,15 +168,16 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             fingerX = w * 0.5f; fingerY = h * 0.6f
             return Decision(listOf(Action.Hold(fingerX, fingerY)), p.reason, id, 0.7f, "control", event = if (p.hit) "hit" else "")
         }
-        val dx = ((p.targetX - me.cx) / self.gain.toFloat().coerceIn(0.6f, 2f) * 0.6f * w).coerceIn(-w * 0.12f, w * 0.12f)
-        val nx = fingerX + dx
+        // motorul ține cont de mișcarea deja trimisă dar încă nevăzută (eu răspund cu întârziere): fără „alunecare” spre margini
+        val g = self.gain.toFloat().coerceIn(0.6f, 2f)
+        while (fingerHist.size > 1 && now - fingerHist.first().first > 250) fingerHist.removeFirst()
+        val pending = g * (fingerX - (fingerHist.firstOrNull()?.second ?: fingerX)) / w
+        val err = p.targetX - (me.cx + pending)
+        val dx = (err / g * 0.5f * w).coerceIn(-w * 0.04f, w * 0.04f)
         val reason = (if (p.hit) "AU: ${p.hitText}! " else "") + p.reason
         val ev = if (p.hit) "hit" else ""
-        if (nx < w * 0.05f || nx > w * 0.95f) {
-            fingerX = w * 0.5f
-            return Decision(listOf(Action.Release, Action.Hold(fingerX, fingerY)), "Degetul a ajuns la margine — îl repun. $reason", id, 0.6f, "control", event = ev)
-        }
-        fingerX = nx
+        fingerX = (fingerX + dx).coerceIn(w * 0.03f, w * 0.97f)
+        fingerHist.addLast(now to fingerX)
         return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)), reason, id, 0.75f, "control", event = ev)
     }
 
