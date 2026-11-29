@@ -435,11 +435,14 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         // ce știu despre semn: din experiență (≥5 exemple) sau, până atunci, din carte
         fun err(sg: SeenSign): Double? {
             val m = op(sg.sign.sym)
-            return when {
-                m.n >= 5 -> abs(m.predictLog(c0.toDouble(), sg.sign.n) - L)
-                m.bookHyp >= 0 -> abs(m.predictWith(m.bookHyp, c0.toDouble(), sg.sign.n) - L)
-                else -> null
+            val p = when {
+                m.n >= 5 -> m.predictLog(c0.toDouble(), sg.sign.n)
+                m.bookHyp >= 0 -> m.predictWith(m.bookHyp, c0.toDouble(), sg.sign.n)
+                else -> return null
             }
+            // o poartă care știu că ADAUGĂ nu poate explica o SCĂDERE (și invers), oricât de mică e diferența
+            if ((p > 0.05 && L < -0.05) || (p < -0.05 && L > 0.05)) return 9.0
+            return abs(p - L)
         }
         val e0 = err(chosen)
         if (e0 != null && e0 > 0.4) {
@@ -552,7 +555,12 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         fun score(x: Float): Double {
             var s = -0.03 * abs(x - o.selfX)
             // cartea: marginile sunt periculoase — mă țin spre mijloc dacă nu e ceva bun acolo
-            if (book?.edgesDangerous == true) { val e = abs(x - 0.5f) - 0.28f; if (e > 0) s -= 2.0 * e }
+            // (contează MARGINEA mulțimii, nu centrul ei: o mulțime mare e lată — cu centrul la 70% cade deja)
+            if (book?.edgesDangerous == true) {
+                val edge = abs(x - 0.5f) + o.selfHalfW            // cât de departe de mijloc ajunge marginea mea
+                val soft = edge - 0.36f; if (soft > 0) s -= 2.0 * soft
+                val hard = edge - 0.44f; if (hard > 0) s -= 12.0 * hard  // aici oamenii încep să cadă: nicio poartă nu merită
+            }
             val travel = abs(x - o.selfX) / lateral
             for (it in items) {
                 val ttc = it.dist / descent
