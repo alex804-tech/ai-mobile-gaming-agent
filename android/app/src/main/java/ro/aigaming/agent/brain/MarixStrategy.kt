@@ -1,0 +1,269 @@
+package ro.aigaming.agent.brain
+
+import android.graphics.Rect
+import android.os.SystemClock
+import org.json.JSONObject
+import ro.aigaming.agent.control.GameAccessibilityService
+import ro.aigaming.agent.marix.Candidate
+import ro.aigaming.agent.marix.MarixCore
+import ro.aigaming.agent.marix.MarixDecision
+import ro.aigaming.agent.marix.MarixObservation
+import ro.aigaming.agent.marix.MarixPerception
+import ro.aigaming.agent.marix.MarixRunner
+import ro.aigaming.agent.marix.MarixSelf
+import ro.aigaming.agent.marix.MarixVision
+import ro.aigaming.agent.marix.RunnerObs
+import ro.aigaming.agent.marix.SignToken
+import ro.aigaming.agent.memory.GameMemory
+import ro.aigaming.agent.vision.Frame
+import ro.aigaming.agent.vision.Ocr
+import ro.aigaming.agent.vision.OcrWord
+import ro.aigaming.agent.vision.Vision
+import java.util.concurrent.Executors
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+/**
+ * MARIX — AI-ul propriu, pentru ORICE joc. Nicio regulă de joc scrisă de mână:
+ *  - meniuri, butoane, temporizare → MarixCore (graf de ecrane + învățare prin recompensă);
+ *  - „ce controlez eu” → MarixSelf (mișcă degetul și vede ce îl urmează);
+ *  - „ce fac lucrurile și semnele” + unde să merg → MarixRunner (învață din atingeri).
+ * Siguranța (niciodată butoane cu bani) e singura regulă fixă.
+ */
+class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory) {
+    override val id = "marix"
+    override val title = "MARIX (AI propriu, învață singur)"
+    override val description = "Descoperă singur ce controlează, ce fac lucrurile și semnele din joc, ce butoane duc mai departe " +
+        "și când să apese. Nu folosește reguli scrise de mână pentru joc și nici internet."
+    override val stepDelayMs: Long = 10L
+    override val allowAntiStuck = false
+
+    // ------------------------------------------------------------------ minți
+    private val core = MarixCore().also { m -> load("marix")?.let { runCatching { m.import(it) } } }
+    private val self = MarixSelf().also { m -> load("marix_self")?.let { runCatching { m.import(it) } } }
+    private val runner = MarixRunner().also { m -> load("marix_runner")?.let { runCatching { m.import(it) } } }
+    private val eyes = MarixPerception()
+
+    private fun load(key: String): String? = memory.strategyState(key).optString("data").takeIf { it.isNotBlank() }
+    private fun saveAll() {
+        memory.setStrategyState("marix", JSONObject().put("data", core.export()))
+        memory.setStrategyState("marix_self", JSONObject().put("data", self.export()))
+        memory.setStrategyState("marix_runner", JSONObject().put("data", runner.export()))
+    }
+
+    // ------------------------------------------------------------------ citirea textului (în fundal)
+    private class Reading(val time: Long, val words: List<OcrWord>, val full: Boolean)
+    private val ocr: Ocr? = try { Ocr() } catch (e: Throwable) { null }
+    private val exec = Executors.newSingleThreadExecutor()
+    @Volatile private var ocrBusy = false
+    @Volatile private var lastFull: Reading? = null       // tot ecranul (meniuri, mesaje)
+    @Volatile private var lastAny: Reading? = null        // orice citire (semne, numărul meu)
+    private var lastOcrStart = 0L
+    private var pass = 0
+
+    // ------------------------------------------------------------------ stare
+    private var hH = FloatArray(0); private var hS = FloatArray(0); private var hV = FloatArray(0)
+    private var holding = false
+    private var fingerX = 0f; private var fingerY = 0f
+    private var holdSince = 0L
+    private var lastSelf: MarixVision.SelfBlob? = null
+    private var lastControl = 0L
+    private var lastAct = 0L
+    private var lastOutcomeTitle = ""
+    private var lastSaved = 0L
+    private var plan = ""
+    private var mode = ""
+
+    override fun decide(frame: Frame): Decision {
+        val now = SystemClock.uptimeMillis()
+        val n = frame.pixels.size
+        if (hH.size != n) { hH = FloatArray(n); hS = FloatArray(n); hV = FloatArray(n) }
+        MarixVision.computeHsv(frame.pixels, hH, hS, hV)
+        val w = frame.screenWidth.toFloat(); val h = frame.screenHeight.toFloat()
+        if (fingerY == 0f) { fingerX = w * 0.5f; fingerY = h * 0.6f }
+        val skip = overlaySkip(w, h)
+        maybeStartOcr(frame, now)
+        if (now - lastSaved > 15000) { saveAll(); lastSaved = now }
+
+        // 1. corpul: ce controlez? (învață cât timp țin degetul apăsat)
+        val stats = MarixVision.hueStats(frame.width, frame.height, hH, hS, hV, skip)
+        self.observe(if (holding) fingerX / w else null, stats)
+        val me = if (self.known) MarixVision.findSelf(frame.width, frame.height, hH, hS, hV, self.buckets, lastSelf?.cx, skip) else null
+
+        // 2. un mesaj pe ecran (text mare în mijloc) = pauză din control: e un meniu / o alegere
+        val full = lastFull?.takeIf { now - it.time < 1500 }
+        val message = full != null && full.words.any { l ->
+            l.isLine && l.text.count { it.isLetter() } >= 3 && MarixVision.parseSign(l.text) == null &&
+                l.box.exactCenterY() in h * 0.15f..h * 0.92f && l.box.height() >= h * 0.018f && !inOverlay(l.box)
+        }
+
+        // 3. control continuu (alergare, condus)
+        if (me != null && !message) {
+            lastSelf = me
+            lastControl = now
+            eyes.reset()
+            core.step(MarixObservation(now, 0L, emptySet(), emptyList(), gameplay = true))
+            return control(frame, me, now, w, h, skip)
+        }
+        // am pierdut controlul de puțin timp (animație, luptă): continui ce făceam
+        if (holding && now - lastControl < 1500 && !message) {
+            mode = "continui"
+            return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)), "Continui ce făceam (scena se schimbă)…", id, 0.5f, "tranziție")
+        }
+
+        // 4. meniuri / ecrane → MarixCore
+        return menu(frame, full, now, w, h)
+    }
+
+    // ------------------------------------------------------------------ control continuu
+    private fun control(frame: Frame, me: MarixVision.SelfBlob, now: Long, w: Float, h: Float, skip: FloatArray?): Decision {
+        mode = "control"
+        val things = MarixVision.things(frame.width, frame.height, hH, hS, hV, self.buckets, me, skip)
+        val any = lastAny?.takeIf { now - it.time < 900 }
+        val signs = ArrayList<SignToken>()
+        var count: Int? = null
+        if (any != null) {
+            val age = (now - any.time).coerceAtLeast(0)
+            var bestD = Float.MAX_VALUE
+            for (wd in any.words) {
+                if (wd.isLine || inOverlay(wd.box)) continue
+                val x = wd.box.exactCenterX() / w; val y = wd.box.exactCenterY() / h
+                val sg = MarixVision.parseSign(wd.text)
+                if (sg != null) { signs += SignToken(sg.first, sg.second, x, y, wd.text.trim(), age); continue }
+                val t = wd.text.trim()
+                if (t.isEmpty() || t.length > 5 || !t.all { it.isDigit() }) continue
+                // „numărul meu” = cifrele care stau lângă mine (deasupra sau pe mine)
+                if (abs(x - me.cx) > 0.15f || y < me.yT - 0.15f || y > me.yB) continue
+                val d = abs(x - me.cx) + abs(y - me.yT)
+                if (d < bestD) { bestD = d; count = t.toIntOrNull() }
+            }
+        }
+        val p = runner.step(RunnerObs(now, me.cx, (me.xR - me.xL) / 2f, me.yT, me.yB, count, things, signs))
+        plan = p.reason
+
+        // motorul: mută degetul ca „eu” să ajung la țintă (câștigul învățat de MarixSelf)
+        if (!holding) {
+            holding = true; holdSince = now
+            fingerX = w * 0.5f; fingerY = h * 0.6f
+            return Decision(listOf(Action.Hold(fingerX, fingerY)), p.reason, id, 0.7f, "control", event = if (p.hit) "hit" else "")
+        }
+        val dx = ((p.targetX - me.cx) / self.gain.toFloat() * 0.6f * w).coerceIn(-w * 0.12f, w * 0.12f)
+        val nx = fingerX + dx
+        val reason = (if (p.hit) "AU: ${p.hitText}! " else "") + p.reason
+        val ev = if (p.hit) "hit" else ""
+        if (nx < w * 0.05f || nx > w * 0.95f) {
+            fingerX = w * 0.5f
+            return Decision(listOf(Action.Release, Action.Hold(fingerX, fingerY)), "Degetul a ajuns la margine — îl repun. $reason", id, 0.6f, "control", event = ev)
+        }
+        fingerX = nx
+        return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)), reason, id, 0.75f, "control", event = ev)
+    }
+
+    // ------------------------------------------------------------------ meniuri
+    private fun menu(frame: Frame, full: Reading?, now: Long, w: Float, h: Float): Decision {
+        mode = "meniu"
+        // nu știu încă ce controlez și țin degetul apăsat: mișc degetul ca să aflu („bâlbâială motorie”)
+        fun babbleOr(d: Decision): Decision {
+            if (!holding || self.known) return d
+            val t = (now - holdSince) / 1000.0
+            fingerX = (w * (0.5 + 0.3 * sin(2 * PI * t / 1.3))).toFloat()
+            return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)),
+                "Mișc degetul ca să aflu ce controlez… (${self.describe()})", id, 0.5f, "explorez corpul")
+        }
+        if (full == null || full.time < lastAct + 250) {
+            return babbleOr(Decision(listOf(Action.Wait(40)), "MARIX citește ecranul…", id, 0.5f, "meniu"))
+        }
+        val overlay = GameAccessibilityService.instance?.overlay?.bounds
+        val obs = eyes.observe(frame, now, full.words.filter { it.isLine || it.text.isNotBlank() }, hH, hS, hV,
+            Vision.dhash(frame), false, overlay)
+        val d = core.step(obs) ?: return babbleOr(Decision(listOf(Action.Wait(30)), "…", id, 0.5f, "meniu"))
+        return when (d) {
+            is MarixDecision.Wait -> babbleOr(if (holding)
+                Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)), d.reason, id, 0.5f, "meniu: ${obs.title}")
+            else Decision(listOf(Action.Wait(30)), d.reason, id, 0.5f, "meniu: ${obs.title}"))
+            is MarixDecision.Act -> {
+                lastAct = now
+                lastFull = null
+                val c = d.candidate
+                val a: Action = when (c.kind) {
+                    Candidate.Kind.HOLD -> {
+                        holding = true; holdSince = now; fingerX = c.x; fingerY = c.y
+                        Action.Hold(c.x, c.y)
+                    }
+                    Candidate.Kind.BACK -> { holding = false; Action.Key("BACK") }
+                    else -> { holding = false; Action.Tap(c.x, c.y) }
+                }
+                val ev = if (obs.outcome != 0 && obs.title != lastOutcomeTitle) {
+                    lastOutcomeTitle = obs.title
+                    runner.endLevel(obs.outcome > 0)
+                    runner.resetLevel()
+                    saveAll()
+                    if (obs.outcome > 0) "level_complete" else "game_over"
+                } else ""
+                if (obs.outcome == 0) lastOutcomeTitle = ""
+                Decision(listOf(a), d.reason, id, 0.7f, "meniu: ${obs.title}", event = ev)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ OCR
+    private fun maybeStartOcr(frame: Frame, now: Long) {
+        val o = ocr ?: return
+        if (ocrBusy || now - lastOcrStart < 150) return
+        ocrBusy = true
+        lastOcrStart = now
+        // în control: alternăm citirea întregului ecran cu una „text alb pe culoare” (semnele de pe porți);
+        // în meniuri: tot ecranul
+        val enhanced = mode == "control" && (pass++ % 2 == 1)
+        exec.execute {
+            try {
+                val bmp = frame.bitmap
+                val sx = frame.screenWidth.toFloat() / bmp.width
+                val sy = frame.screenHeight.toFloat() / bmp.height
+                var offY = 0; var scale = 1f
+                val words = if (!enhanced) o.read(bmp) else {
+                    val top = (bmp.height * 0.10f).toInt(); val bottom = (bmp.height * 0.85f).toInt()
+                    val enh = Ocr.enhanceWhiteText(bmp, top, bottom, 0.33f, 1.5f)
+                    offY = top; scale = 1.5f
+                    o.read(enh).also { enh.recycle() }
+                }
+                val conv = words.map {
+                    val b = it.box
+                    OcrWord(it.text, Rect((b.left / scale * sx).toInt(), ((b.top / scale + offY) * sy).toInt(),
+                        (b.right / scale * sx).toInt(), ((b.bottom / scale + offY) * sy).toInt()), it.isLine)
+                }
+                val r = Reading(frame.timestamp, conv, !enhanced)
+                lastAny = r
+                if (!enhanced) lastFull = r
+            } catch (_: Throwable) {
+            } finally { ocrBusy = false }
+        }
+    }
+
+    private fun inOverlay(r: Rect): Boolean {
+        val ov = GameAccessibilityService.instance?.overlay?.bounds ?: return false
+        return Rect.intersects(ov, r)
+    }
+
+    private fun overlaySkip(w: Float, h: Float): FloatArray? {
+        val ov = GameAccessibilityService.instance?.overlay?.bounds ?: return null
+        return floatArrayOf(ov.left / w, ov.top / h, ov.right / w, ov.bottom / h)
+    }
+
+    // ------------------------------------------------------------------ raport
+    override fun stop() {
+        saveAll()
+        exec.shutdownNow()
+        try { ocr?.close() } catch (_: Exception) {}
+        super.stop()
+    }
+
+    override fun learnedSummary(): String = core.summary() + "\n" + runner.summary() + " · " + self.describe() +
+        (if (ocr == null) " · ⚠ citirea textului indisponibilă" else "")
+
+    override fun knowledgeRules(): List<String> =
+        listOf("EU = " + self.describe()) + runner.rules() + core.rules(10) + (runner.lessons.takeLast(3) + core.lessons.takeLast(3))
+
+    override fun currentPlan(): String = plan
+}

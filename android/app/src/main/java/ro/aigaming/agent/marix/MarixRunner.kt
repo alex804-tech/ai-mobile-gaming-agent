@@ -14,7 +14,7 @@ data class SeenThing(val type: String, val xL: Float, val xR: Float, val yT: Flo
 }
 
 /** Un semn scris pe ecran: un simbol urmat de un număr („+20”, „x3”, „÷2”). MARIX nu știe ce înseamnă simbolul. */
-data class SignToken(val sym: Char, val n: Int, val x: Float, val y: Float, val text: String)
+data class SignToken(val sym: Char, val n: Int, val x: Float, val y: Float, val text: String, val ageMs: Long = 0)
 
 /** Ce vede MARIX cât timp controlează ceva. */
 data class RunnerObs(
@@ -90,7 +90,10 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private fun key(t: SeenThing) = t.type
 
     // ------------------------------------------------------------------ pasul principal
-    fun step(o: RunnerObs): RunnerPlan {
+    fun step(raw: RunnerObs): RunnerPlan {
+        // semnele citite acum câteva sute de ms au coborât între timp: le mutăm unde sunt probabil acum
+        val o = if (raw.signs.none { it.ageMs > 0 }) raw else
+            raw.copy(signs = raw.signs.map { it.copy(y = it.y + (descent * it.ageMs / 1000.0).toFloat(), ageMs = 0) })
         // numărul meu: îl credem doar dacă e citit la fel de două ori la rând
         if (o.count != null) {
             if (o.count == lastRawCount && o.count >= 0) {

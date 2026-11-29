@@ -47,24 +47,23 @@ object Strategies {
     data class Info(val id: String, val title: String, val needsKey: Boolean)
 
     val all = listOf(
-        Info("auto", "Automat (Claude dacă ai cheie, altfel Explorer)", false),
+        Info("auto", "Automat (MARIX — AI-ul propriu)", false),
+        Info("marix", "MARIX — învață singur orice joc (fără reguli scrise, fără internet)", false),
         Info("explorer", "Explorer — învață prin încercare (offline)", false),
         Info("color_target", "Color Target — reflex: atinge verde, evită roșu", false),
         Info("vlm", "VLM — Claude vede ecranul și gândește", true),
-        Info("count_masters", "Count Masters — creier dedicat", false),
+        Info("count_masters", "Count Masters — reguli scrise de mână (vechi, pentru comparație)", false),
     )
 
-    /** Jocuri care au un „creier” dedicat (recunoscute după nume). */
-    fun dedicatedFor(gameName: String, pkg: String): String? {
-        val n = gameName.lowercase() + " " + pkg.lowercase()
-        return if ("count master" in n || "crowdrun" in n) "count_masters" else null
-    }
+    /** Nu mai avem „creiere” scrise pentru jocuri anume: MARIX învață fiecare joc singur. */
+    fun dedicatedFor(gameName: String, pkg: String): String? = null
 
     fun resolve(id: String, hasApiKey: Boolean, gameName: String = "", pkg: String = ""): String =
-        if (id == "auto") (dedicatedFor(gameName, pkg) ?: if (hasApiKey) "vlm" else "explorer") else id
+        if (id == "auto") (dedicatedFor(gameName, pkg) ?: "marix") else id
 
     fun create(id: String, ctx: GameContext, memory: GameMemory, apiKey: String, model: String): Strategy =
         when (id) {
+            "marix" -> MarixStrategy(ctx, memory)
             "explorer" -> ExplorerStrategy(ctx, memory)
             "color_target" -> ColorTargetStrategy(ctx, memory)
             "count_masters" -> CountMastersStrategy(ctx, memory)

@@ -111,7 +111,8 @@ class MarixPerception {
             else -> 0
         }
 
-        return MarixObservation(now, hash, tokens, cands, numbers, motion(f, cands, overlay), gameplay, outcome, title)
+        return MarixObservation(now, hash, tokens, cands, numbers, motion(f, cands, overlay), gameplay, outcome, title,
+            MarixVision.palette(f.width, f.height, hH, hS, hV))
     }
 
     /** Elementul care se mișcă (cea mai mare zonă de schimbare, în afara butoanelor). */

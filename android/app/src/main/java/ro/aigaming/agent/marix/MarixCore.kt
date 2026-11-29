@@ -52,6 +52,7 @@ data class MarixObservation(
     val gameplay: Boolean = false,     // jocul propriu-zis e activ (îl joacă strategia rapidă)
     val outcome: Int = 0,              // +1 victorie, -1 înfrângere (din cuvintele de pe ecran)
     val title: String = "",
+    val palette: FloatArray? = null,   // culorile ecranului (identitate pentru ecranele fără text)
 ) {
     data class Motion(val x: Float, val y: Float)
 }
@@ -76,6 +77,7 @@ class ActionStat(val key: String, var label: String, val prior: Double) {
 }
 
 class ScreenNode(val id: Int, var hash: Long, val tokens: MutableSet<String>, var title: String) {
+    var palette: FloatArray? = null
     var visits = 0
     val actions = LinkedHashMap<String, ActionStat>()
     // intervalul în care se mișcă elementul mobil pe acest ecran (învățat)
@@ -164,7 +166,10 @@ class MarixCore(
         var bestScore = 0.0
         for (s in screens) {
             val textSim = if (obs.tokens.isNotEmpty() || s.tokens.isNotEmpty()) jaccard(obs.tokens, s.tokens) else -1.0
-            val visSim = 1.0 - hamming(obs.hash, s.hash) / 64.0
+            val pa = obs.palette; val pb = s.palette
+            val visSim = if (obs.tokens.isEmpty() && pa != null && pb != null && pa.size == pb.size)
+                pa.indices.sumOf { min(pa[it], pb[it]).toDouble() }   // cât de asemănătoare sunt culorile
+            else 1.0 - hamming(obs.hash, s.hash) / 64.0
             // cu destul text, textul decide (animațiile — strălucirea unui buton — schimbă imaginea, nu ecranul)
             val score = when {
                 textSim < 0 -> visSim
@@ -176,9 +181,11 @@ class MarixCore(
         val threshold = if (obs.tokens.isNotEmpty()) 0.6 else 0.86
         if (best != null && bestScore >= threshold) {
             best.hash = obs.hash
+            if (obs.palette != null) best.palette = obs.palette
             return best to false
         }
         val node = ScreenNode(nextId++, obs.hash, obs.tokens.toMutableSet(), obs.title.ifBlank { "ecran ${nextId - 1}" })
+        node.palette = obs.palette
         screens += node
         return node to true
     }
@@ -423,7 +430,7 @@ class MarixCore(
     fun export(): String = buildString {
         appendLine("MARIX1 $nextId $totalReward $decisions")
         for (s in screens) {
-            appendLine("S\t${s.id}\t${s.hash}\t${s.visits}\t${s.gameplayHits}\t${s.motionMin}\t${s.motionMax}\t${s.motionAxisX}\t${esc(s.title)}\t${s.tokens.joinToString("|") { esc(it) }}")
+            appendLine("S\t${s.id}\t${s.hash}\t${s.visits}\t${s.gameplayHits}\t${s.motionMin}\t${s.motionMax}\t${s.motionAxisX}\t${esc(s.title)}\t${s.tokens.joinToString("|") { esc(it) }}\t${s.palette?.joinToString(",") ?: ""}")
             for (a in s.actions.values) {
                 val t = a.timing.entries.joinToString(";") { "${it.key}:${it.value[0]}:${it.value[1]}" }
                 appendLine("A\t${esc(a.key)}\t${esc(a.label)}\t${a.prior}\t${a.n}\t${a.q}\t$t")
@@ -449,6 +456,7 @@ class MarixCore(
                     cur = ScreenNode(p[1].toInt(), p[2].toLong(), p[9].split('|').filter { it.isNotEmpty() }.map { unesc(it) }.toMutableSet(), unesc(p[8]))
                     cur.visits = p[3].toInt(); cur.gameplayHits = p[4].toInt()
                     cur.motionMin = p[5].toFloat(); cur.motionMax = p[6].toFloat(); cur.motionAxisX = p[7].toBoolean()
+                    if (p.size > 10 && p[10].isNotEmpty()) cur.palette = p[10].split(',').mapNotNull { it.toFloatOrNull() }.toFloatArray()
                     screens += cur
                 }
                 p[0] == "A" && p.size >= 6 && cur != null -> {
