@@ -55,3 +55,22 @@ Ultima actualizare: 26.11.2026
   pe „LEVEL FAILED” a ales singur „TRY AGAIN”.
 - Rămas: ecranele de tranziție fără text (luptă/final) creează multe noduri vizuale noi („ecran 30…49”) — de tratat ca joc.
 - Instalare: APK cu versiune în nume (AI-Gaming-Agent-053.apk) + `adb wait-for-device`; sesiunile se termină cu `stop`.
+
+## 2026-11-29 — MARIX 0.6–0.7: fără reguli de joc scrise de mână
+Strategia implicită e acum `marix` (MarixStrategy), pentru orice joc. Count Masters nu mai are creier dedicat
+(`count_masters` rămâne doar pentru comparație). Module (pure Kotlin, testate în CI):
+- **MarixSelf** — „cine sunt eu”: corelează poziția degetului cu centrul fiecărei (nuanță 15° × bandă) din ecran;
+  bâlbâială motorie (deget sinusoidal) când nu știe; curiozitate: pune singur degetul când nu e niciun mesaj (max 1/8 s).
+  Schimbă „eu” doar la corelație cu +0,25 mai mare. Memorie SELF3.
+- **MarixRunner** — control continuu: semne (simbol+număr) învățate prin ipoteze concurente cu Occam
+  (adună/scade/înmulțește/împarte/nimic/liber), doar din treceri curate; lucruri (culoare 30°) învățate prin
+  regresie ridge pe atingeri+durată de contact cu întârzieri 0–0,6 s; viteze învățate; plan pe 13 poziții cu model
+  cinematic, bonus doar „bine înăuntru”, pericol la atingere; explorare doar printre variante sigure; bandit pe orizont.
+  Memorie RUN5.
+- **MarixVision** — HSV, statistici nuanțe pe benzi, „eu”, lucruri, paletă, `parseSign`.
+- **MarixCore** — meniuri (neschimbat) + identitate după paletă pentru ecranele fără text.
+- Motor: anti-alunecare (ține cont de mișcarea trimisă dar nevăzută, 250 ms), câștig limitat 0,6–2.
+Teste: MarixRunnerTest (joc de alergare simulat cu reguli ascunse): ultimele 20 niveluri ln(armată)=4,0 vs fără memorie 1,8
+vs întâmplare 1,95; semnele învățate exact. Simulator rapid în Python (în afara repo-ului) folosit pentru reglaje.
+Telefon (sesiunea 040, v0.7.3): corp redescoperit în câteva secunde, 4 partide / 3 victorii în 40 s.
+Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în nume, strategy:marix, 40–60 s, stop la final).
