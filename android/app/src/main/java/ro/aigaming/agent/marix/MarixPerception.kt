@@ -101,6 +101,7 @@ class MarixPerception {
         cands += Candidate("hold", "ține apăsat (mijloc)", w * 0.5f, h * 0.6f, Candidate.Kind.HOLD)
         cands += Candidate("tap", "atinge ecranul (jos)", w * 0.5f, h * 0.82f, Candidate.Kind.TAP_SCREEN)
         cands += Candidate("back", "înapoi (tasta BACK)", w * 0.5f, h * 0.5f, Candidate.Kind.BACK)
+        cands += Candidate("swipe_up", "glisează în sus", w * 0.5f, h * 0.6f, Candidate.Kind.SWIPE_UP)
         // colțurile: acolo stau de obicei săgețile „înapoi”, „închide”, setările (adesea albe, fără culoare)
         cands += Candidate("corner:tl", "colțul stânga-sus", w * 0.09f, h * 0.065f, Candidate.Kind.TAP_SCREEN)
         cands += Candidate("corner:tr", "colțul dreapta-sus", w * 0.91f, h * 0.065f, Candidate.Kind.TAP_SCREEN)

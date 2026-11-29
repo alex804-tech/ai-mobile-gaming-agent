@@ -11,8 +11,8 @@ android {
         applicationId = "ro.aigaming.agent"
         minSdk = 26          // Android 8.0+
         targetSdk = 35
-        versionCode = 49
-        versionName = "1.3.1"
+        versionCode = 50
+        versionName = "1.3.2"
         // doar procesoarele telefoanelor moderne => aplicație mai mică
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

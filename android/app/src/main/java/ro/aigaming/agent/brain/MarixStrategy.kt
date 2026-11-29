@@ -100,6 +100,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     private var lastControlStart = 0L
     private var lastCountSeen = 0L
     private var lastNumberSelf = 0L
+    private var lastMeSeen = 0L
     private var prevNumberSelf: Pair<Set<Int>, Int>? = null
 
     /**
@@ -197,7 +198,9 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
                 val corrOld = if (self.known) self.buckets.maxOf { self.correlation(it * MarixSelf.BANDS + self.band) } else 0.0
                 val different = !self.known || bk.none { it in self.buckets } || band != self.band
                 // dacă știu deja cine sunt, schimb doar dacă noul „eu” se mișcă și cu degetul mai bine
-                if (different && (!self.known || (corrNew >= 0.4 && corrNew > corrOld))) {
+                // ...sau dacă nu mă mai găsesc deloc de câteva secunde (alt mod de joc, altă culoare)
+                val lost = now - lastMeSeen > 4000
+                if (different && (!self.known || lost || (corrNew >= 0.4 && corrNew > corrOld))) {
                     self.adopt(bk, band, 0.8)
                     lastSelf = null
                     android.util.Log.i("AIAgent", "RUN EU (din carte): culoarea ${bk.sorted().joinToString("+") { ro.aigaming.agent.marix.hueName(it * 15 + 7) }}, banda $band")
@@ -206,6 +209,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         }
         val me = if (self.known) MarixVision.findSelf(frame.width, frame.height, hH, hS, hV, self.buckets, lastSelf?.cx, skip, self.band) else null
 
+        if (me != null) lastMeSeen = now
         // scena se mișcă? (drumul curge când alerg; un ecran de final/meniu stă pe loc)
         if (Vision.diff(prevFrame, frame) > 0.04f) lastSceneMotion = now
         prevFrame = frame
@@ -341,6 +345,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
                         Action.Hold(c.x, c.y)
                     }
                     Candidate.Kind.BACK -> { holding = false; Action.Key("BACK") }
+                    Candidate.Kind.SWIPE_UP -> { holding = false; Action.Swipe(w * 0.5f, h * 0.78f, w * 0.5f, h * 0.4f, 350) }
                     else -> { holding = false; Action.Tap(c.x, c.y) }
                 }
                 val ev = if (obs.outcome != 0 && obs.title != lastOutcomeTitle) {

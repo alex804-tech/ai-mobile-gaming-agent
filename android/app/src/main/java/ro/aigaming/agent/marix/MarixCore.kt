@@ -36,7 +36,7 @@ data class Candidate(
     val kind: Kind,
     val box: FloatArray? = null, // l,t,r,b în pixeli (pentru excluderea mișcării de pe buton)
 ) {
-    enum class Kind { TEXT, BLOB, HOLD, TAP_SCREEN, BACK }
+    enum class Kind { TEXT, BLOB, HOLD, TAP_SCREEN, BACK , SWIPE_UP }
 }
 
 data class NumberReading(val slot: String, val value: Long)
