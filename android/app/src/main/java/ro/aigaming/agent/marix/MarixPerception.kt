@@ -92,6 +92,7 @@ class MarixPerception {
         // ---- gesturi generale
         cands += Candidate("hold", "ține apăsat (mijloc)", w * 0.5f, h * 0.6f, Candidate.Kind.HOLD)
         cands += Candidate("tap", "atinge ecranul (jos)", w * 0.5f, h * 0.82f, Candidate.Kind.TAP_SCREEN)
+        cands += Candidate("back", "înapoi (tasta BACK)", w * 0.5f, h * 0.5f, Candidate.Kind.BACK)
 
         // ---- numere (pentru recompense)
         val numbers = ArrayList<NumberReading>()
