@@ -615,7 +615,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         for ((s, m) in ops.entries.sortedByDescending { it.value.n }) if (m.n > 0)
             out += "SEMN „$s N” → ${opMeaning(s, m)}   [${m.n} treceri]"
         for ((t, st) in things.entries.sortedBy { it.value.mean }) if (st.n >= 5)
-            out += "LUCRU „${thingName(t)}” → ${verdict(st.mean)}   [${"%.1f".format(st.n / 10.0)} s de contact]"
+            out += "LUCRU „${thingName(t)}” → ${verdict(st.mean)}   [${"%.1f".format(st.n / 10.0)} s de contact]" +
+                (if (st.n < 30) " (puține date — încă prudent)" else "")
         val tried = horizons.indices.filter { hN[it] > 0 }
         if (tried.isNotEmpty()) out += "PRIVESC ÎNAINTE ${"%.2f".format(horizons[hCur])} " +
             "(încercate: " + tried.joinToString { "${"%.2f".format(horizons[it])}→${"%.1f".format(hSum[it] / hN[it])}" } + ")"

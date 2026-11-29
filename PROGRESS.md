@@ -122,3 +122,7 @@ Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în 
 - Reset RUN9/SELF7 (date învățate „orbește”). v1.1.4 instalat și lăsat pornit (AUTO PLAY) prin 061_install.
 - De urmărit: roșu încă „inofensiv” (țepi roșii + dușmani roșii) — ar trebui să apară ca pericol cu citirile bune;
   rampa / combinații (rampă→țepi) și răsplata de la finalul nivelului (învățare pe tot nivelul) — nefăcute.
+- v1.2.0: sloturile de învățare folosesc numărul doar dacă a fost citit proaspăt (lupte: bula acoperită);
+  LAGS=5 (cauze până la 1,5 s: rampă→țepi); RUN10. Telefon ~3 min: 9 partide/4 victorii, 71 citiri, „+” adună (13),
+  „X” înmulțește, roșu PERICOL 17%, gri PERICOL 18%, îndoiala corectează porți.
+- v1.2.1: îndoiala folosește ipoteza din carte când semnul are <5 exemple. v1.2.2: reguli cu „(puține date)”.
