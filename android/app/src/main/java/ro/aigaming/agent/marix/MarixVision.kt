@@ -89,10 +89,22 @@ object MarixVision {
         val y0 = (h * 0.08f).toInt()
         val y1 = min(h, (self.yB * h).toInt() + 1)
         if (y1 <= y0) return emptyList()
+        // luminozitatea drumului (fundalul nesaturat din dreptul meu) — ce e mult mai închis decât el e un obiect gri
+        val vs = ArrayList<Float>()
+        for (y in (self.yT * h).toInt().coerceIn(0, h - 1) until (self.yB * h).toInt().coerceIn(1, h)) for (x in 0 until w step 2) {
+            val i = y * w + x
+            if (hS[i] < 0.2f) vs += hV[i]
+        }
+        val roadV = if (vs.size > 20) vs.sorted()[vs.size / 2] else -1f
         val label = IntArray(w * h) { -1 }
         for (y in y0 until y1) for (x in 0 until w) {
             val i = y * w + x
-            if (!colored(i, hS, hV)) continue
+            if (!colored(i, hS, hV)) {
+                if (roadV > 0f && hS[i] < 0.25f && hV[i] < roadV - 0.2f) {
+                    if (skip == null || !(x.toFloat() / w in skip[0]..skip[2] && y.toFloat() / h in skip[1]..skip[3])) label[i] = 12
+                }
+                continue
+            }
             if (skip != null && x.toFloat() / w in skip[0]..skip[2] && y.toFloat() / h in skip[1]..skip[3]) continue
             val lab = (hH[i] / 30f).toInt().coerceIn(0, 11)
             // culorile care seamănă cu mine (aceeași nuanță largă) sunt bucăți din mine, nu lucruri
@@ -121,7 +133,7 @@ object MarixVision {
             val bw = maxX - minX + 1; val bh = maxY - minY + 1
             if (bw > w * 0.9f) continue // de la o margine la alta: decor/fundal
             // tipul = doar culoarea: forma se schimbă cu perspectiva (departe pare mic, aproape pare înalt)
-            out += SeenThing("c$lab", minX.toFloat() / w, (maxX + 1f) / w, minY.toFloat() / h, (maxY + 1f) / h) to a
+            out += SeenThing(if (lab == 12) "g0" else "c$lab", minX.toFloat() / w, (maxX + 1f) / w, minY.toFloat() / h, (maxY + 1f) / h) to a
         }
         return out.sortedByDescending { it.second }.take(40).map { it.first }
     }

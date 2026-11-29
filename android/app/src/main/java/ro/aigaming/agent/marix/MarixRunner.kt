@@ -131,7 +131,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     // regresie (ridge) pe contacte: schimbarea numărului într-un interval de 0,3 s =
     //   Σ_tip Σ_întârziere (w_atingere · atingeri + w_durată · secunde de contact)  — desparte cauzele amestecate
     //   și nu contează cât întârzie citirea numărului (0 – 0,6 s)
-    companion object { const val MAXT = 12; const val LAGS = 3; const val NF = MAXT * 2 * LAGS; const val SLOT_MS = 300L }
+    companion object { const val MAXT = 14; const val LAGS = 3; const val NF = MAXT * 2 * LAGS; const val SLOT_MS = 300L }
     private val typeIndex = LinkedHashMap<String, Int>()
     private val A = Array(NF) { DoubleArray(NF) }
     private val B = DoubleArray(NF)
@@ -170,6 +170,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private val recentKeys = HashMap<String, Long>()
     private var lastRawCount: Int? = null
     private var sameReads = 0
+    /** unde am văzut prima dată fiecare semn (timp, y) — o poartă vine spre mine de departe; un text „+40” care apare lângă mine nu */
+    private val signSeen = HashMap<String, Pair<Long, Float>>()
     private var stableCount: Int? = null
     private var stableAt = 0L
     private var levelBest = 0
@@ -237,7 +239,11 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val l = o.selfX - o.selfHalfW * 0.8f; val r = o.selfX + o.selfHalfW * 0.8f
         var bestSign: SignToken? = null
         var bestOv = 0f
+        signSeen.entries.removeAll { o.time - it.value.first > 4000 }
+        for (s in o.signs) signSeen.putIfAbsent("${s.sym}${s.n}", o.time to s.y)
         for (s in o.signs) {
+            val first = signSeen["${s.sym}${s.n}"]!!
+            if (o.time - first.first < 300 || s.y - first.second < 0.08f) continue   // n-a venit spre mine: nu e o poartă
             val sy = carrierOf(o, s)?.yB ?: (s.y + 0.03f)
             if (sy !in zoneTop..zoneBot) continue
             val span = signSpan(o, s)
@@ -483,12 +489,13 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     /** Recunoaște că a început alt nivel (numărul a revenit mic). */
     fun resetLevel() {
         levelBest = 0; stableCount = null; lastRawCount = null; pendingTouches.clear()
-        exploreUntil = 0L; targetSince = 0L; prev = null; recentKeys.clear(); target = 0.5f
+        exploreUntil = 0L; targetSince = 0L; prev = null; recentKeys.clear(); target = 0.5f; signSeen.clear()
         slots.clear(); curE = DoubleArray(MAXT); curOn = DoubleArray(MAXT); slotStart = 0L; curSign = false; inContact = emptySet()
     }
 
     // ------------------------------------------------------------------ explicații (limbajul MARIX)
     fun thingName(type: String): String {
+        if (type.startsWith("g")) return "gri (mai închis decât drumul)"
         val h = type.drop(1).takeWhile { it.isDigit() }.toIntOrNull() ?: return type
         val shape = when (type.lastOrNull()) { 'i' -> " înalt"; 'l' -> " lat"; else -> "" }
         return hueName(h * 30 + 8) + shape
@@ -519,7 +526,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ memorie
     fun export(): String = buildString {
-        append("RUN5\n")
+        append("RUN6\n")
         append("V\t$descent\t$lateral\t$levels\t$hCur\n")
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
         for ((t, i) in typeIndex) append("Y\t$t\t$i\t${expTotal[i]}\n")
@@ -530,7 +537,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "RUN5") return
+        if (lines.firstOrNull() != "RUN6") return
         for (l in lines.drop(1)) {
             val p = l.split('\t')
             when (p[0]) {
