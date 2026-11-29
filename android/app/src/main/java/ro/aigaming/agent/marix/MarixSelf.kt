@@ -73,11 +73,9 @@ class MarixSelf {
         var best = -1
         var bestC = 0.0
         for (f in 0 until FEATURES) { val c = correlation(f); if (c > bestC) { bestC = c; best = f } }
-        if (best < 0 || bestC < MIN_CORR) {
-            // dacă „eu” nu mai răspunde deloc (alt joc / alt aspect), uităm treptat
-            if (known && buckets.all { b -> correlation(b * BANDS + band) < 0.3 && n[b * BANDS + band] > MIN_SAMPLES }) { buckets = emptySet(); confidence = 0.0 }
-            return
-        }
+        // nu uit cine sunt când mulțimea se oprește (luptă, final): doar o descoperire mai bună mă poate înlocui
+        if (best < 0 || bestC < MIN_CORR) return
+        if (known && best / BANDS !in buckets && bestC < confidence + 0.1) return
         val hue = best / BANDS
         band = best % BANDS
         // vecinii cu corelație apropiată (aceeași bandă) fac parte tot din „eu” (o culoare se întinde pe 2 nuanțe)

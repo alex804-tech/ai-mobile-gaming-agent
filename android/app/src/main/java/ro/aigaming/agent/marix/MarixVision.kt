@@ -118,8 +118,8 @@ object MarixVision {
             if (a < 10 || a > regionArea * 0.25f) continue
             val bw = maxX - minX + 1; val bh = maxY - minY + 1
             if (bw > w * 0.9f) continue // de la o margine la alta: decor/fundal
-            val shape = when { bh > bw * 1.8f -> "i"; bw > bh * 2.2f -> "l"; else -> "" }
-            out += SeenThing("c$lab$shape", minX.toFloat() / w, (maxX + 1f) / w, minY.toFloat() / h, (maxY + 1f) / h) to a
+            // tipul = doar culoarea: forma se schimbă cu perspectiva (departe pare mic, aproape pare înalt)
+            out += SeenThing("c$lab", minX.toFloat() / w, (maxX + 1f) / w, minY.toFloat() / h, (maxY + 1f) / h) to a
         }
         return out.sortedByDescending { it.second }.take(40).map { it.first }
     }

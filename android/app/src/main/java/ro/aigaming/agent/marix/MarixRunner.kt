@@ -66,7 +66,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         private set
 
     // orizontul (cât de departe privesc) — ales de un „bandit” după rezultatele nivelurilor
-    val horizons = doubleArrayOf(0.10, 0.18, 0.30)
+    val horizons = doubleArrayOf(0.20, 0.30, 0.45)
     private val hN = IntArray(horizons.size)
     private val hSum = DoubleArray(horizons.size)
     private var hCur = 1
