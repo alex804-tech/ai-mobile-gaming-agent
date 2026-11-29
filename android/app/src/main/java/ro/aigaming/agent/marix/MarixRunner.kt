@@ -84,6 +84,9 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             }
         }
 
+        /** predicția unei ipoteze anume (de ex. cea din carte) */
+        fun predictWith(h: Int, c: Double, nn: Int): Double = predH(h, c, nn)
+
         fun predictLog(c: Double, nn: Int): Double {
             // a mai murit toată armata într-o situație cel puțin la fel de bună => pericol de moarte
             if (zeroed.any { (b0, n0) -> nn.toDouble() / max(1.0, c) >= n0.toDouble() / max(1, b0) }) return -3.0
@@ -420,7 +423,15 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         row.forEach { it.used = true }
         // ÎNDOIALĂ: dacă știu deja bine ce face poarta aleasă și NU explică ce s-a întâmplat, verific celelalte
         val L = ln(max(1, c1).toDouble() / c0)
-        fun err(sg: SeenSign): Double? = ops[sg.sign.sym]?.takeIf { it.n >= 5 }?.let { abs(it.predictLog(c0.toDouble(), sg.sign.n) - L) }
+        // ce știu despre semn: din experiență (≥5 exemple) sau, până atunci, din carte
+        fun err(sg: SeenSign): Double? {
+            val m = op(sg.sign.sym)
+            return when {
+                m.n >= 5 -> abs(m.predictLog(c0.toDouble(), sg.sign.n) - L)
+                m.bookHyp >= 0 -> abs(m.predictWith(m.bookHyp, c0.toDouble(), sg.sign.n) - L)
+                else -> null
+            }
+        }
         val e0 = err(chosen)
         if (e0 != null && e0 > 0.4) {
             val alt = row.filter { it !== chosen }.mapNotNull { a -> err(a)?.let { a to it } }.minByOrNull { it.second }
