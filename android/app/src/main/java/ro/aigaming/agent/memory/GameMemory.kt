@@ -10,6 +10,8 @@ import java.io.File
  * statistici totale. Se salvează în memoria telefonului => învățarea rămâne între sesiuni.
  */
 class GameMemory(context: Context, val packageName: String) {
+    /** pentru memorii înrudite (ex. experiența generală MARIX, comună tuturor jocurilor) */
+    val appContext: Context = context.applicationContext
     private val file = File(File(context.filesDir, "games").apply { mkdirs() },
         packageName.replace(Regex("[^\\w.-]"), "_") + ".json")
     private val data: JSONObject = try {

@@ -211,4 +211,35 @@ class MarixCoreTest {
         assertTrue("ar trebui să nu se blocheze: $after", after.all { it <= 12 })
         assertTrue("ar trebui să se adapteze rapid: $after", after.takeLast(4).average() <= 1.5)
     }
+
+    // ---------------------------------------------------------------- a învăța să înveți
+    /** Un meniu cu butoane; doar [winner] duce în joc. Întoarce câte apăsări i-au trebuit. */
+    private fun menuEpisode(m: MarixCore, tokens: Set<String>, buttons: List<String>, winner: String, hash: Long): Int {
+        var t = 1_000L * Random.nextInt(1, 1_000_000)
+        var acts = 0
+        repeat(40) {
+            t += 300
+            val d = m.step(MarixObservation(t, hash, tokens, buttons.map { cand(it) }, title = tokens.joinToString(" ")))
+            if (d is MarixDecision.Act) {
+                acts++
+                if (d.candidate.label == winner) { m.step(MarixObservation(t + 300, 0L, emptySet(), emptyList(), gameplay = true)); return acts }
+            }
+        }
+        return acts
+    }
+
+    @Test
+    fun experienceFromOneGameHelpsInANewGame() {
+        // joc A: învață că „MAI DEPARTE” duce mai departe
+        val general = MarixGeneral()
+        val a = MarixCore().apply { this.general = general }
+        repeat(12) { menuEpisode(a, setOf("CASTEL", "ALBASTRU"), listOf("OPȚIUNI", "MAGAZIN", "MAI DEPARTE", "AJUTOR"), "MAI DEPARTE", 0x11L) }
+        // joc B, complet nou (alte cuvinte, alte butoane), dar tot cu „MAI DEPARTE”
+        val buttonsB = listOf("PROFIL", "SETĂRI", "CLASAMENT", "MISIUNI", "MAI DEPARTE", "CADOU")
+        val withExp = (1..20).map { menuEpisode(MarixCore().apply { this.general = general }, setOf("PIRAȚI", "INSULA"), buttonsB, "MAI DEPARTE", 0x77L) }
+        val noExp = (1..20).map { menuEpisode(MarixCore(), setOf("PIRAȚI", "INSULA"), buttonsB, "MAI DEPARTE", 0x77L) }
+        println("TRANSFER: într-un joc nou, prima încercare: cu experiență ${withExp.average()} apăsări, fără ${noExp.average()}")
+        println(general.rules().joinToString("\n"))
+        assertTrue("experiența din alt joc ar trebui să ajute: ${withExp.average()} vs ${noExp.average()}", withExp.average() < noExp.average() - 1.0)
+    }
 }

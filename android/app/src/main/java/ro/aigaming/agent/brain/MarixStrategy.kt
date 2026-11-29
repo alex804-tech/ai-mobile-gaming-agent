@@ -7,6 +7,7 @@ import ro.aigaming.agent.control.GameAccessibilityService
 import ro.aigaming.agent.marix.Candidate
 import ro.aigaming.agent.marix.MarixCore
 import ro.aigaming.agent.marix.MarixDecision
+import ro.aigaming.agent.marix.MarixGeneral
 import ro.aigaming.agent.marix.MarixObservation
 import ro.aigaming.agent.marix.MarixPerception
 import ro.aigaming.agent.marix.MarixRunner
@@ -40,7 +41,12 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     override val allowAntiStuck = false
 
     // ------------------------------------------------------------------ minți
-    private val core = MarixCore().also { m -> load("marix")?.let { runCatching { m.import(it) } } }
+    /** experiența generală, comună tuturor jocurilor (fișierul games/_marix_general.json — intră și în seif) */
+    private val generalMemory = GameMemory(memory.appContext, "_marix_general")
+    private val general = MarixGeneral().also { g ->
+        generalMemory.strategyState("general").optString("data").takeIf { it.isNotBlank() }?.let { runCatching { g.import(it) } }
+    }
+    private val core = MarixCore().also { m -> load("marix")?.let { runCatching { m.import(it) } }; m.general = general }
     private val self = MarixSelf().also { m -> load("marix_self")?.let { runCatching { m.import(it) } } }
     private val runner = MarixRunner().also { m ->
         load("marix_runner")?.let { runCatching { m.import(it) } }
@@ -53,6 +59,8 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         memory.setStrategyState("marix", JSONObject().put("data", core.export()))
         memory.setStrategyState("marix_self", JSONObject().put("data", self.export()))
         memory.setStrategyState("marix_runner", JSONObject().put("data", runner.export()))
+        generalMemory.setStrategyState("general", JSONObject().put("data", general.export()))
+        generalMemory.save()
         memory.save()   // pe disc imediat (dacă aplicația e închisă brusc, nu se pierde nimic)
     }
 
@@ -308,7 +316,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         (if (ocr == null) " · ⚠ citirea textului indisponibilă" else "")
 
     override fun knowledgeRules(): List<String> =
-        listOf("EU = " + self.describe()) + runner.rules() + core.rules(10) + (runner.lessons.takeLast(3) + core.lessons.takeLast(3))
+        listOf("EU = " + self.describe()) + runner.rules() + core.rules(10) + general.rules() + (runner.lessons.takeLast(3) + core.lessons.takeLast(3))
 
     override fun currentPlan(): String = plan
 }

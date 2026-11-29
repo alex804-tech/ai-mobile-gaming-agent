@@ -89,6 +89,56 @@ class ScreenNode(val id: Int, var hash: Long, val tokens: MutableSet<String>, va
     var motionSumDy = 0f
 }
 
+/**
+ * Experiența GENERALĂ (pentru toate ecranele și toate jocurile): ce fel de acțiuni merg de obicei.
+ * „NEXT”, „CONTINUE”, colțul unei ferestre, ținutul apăsat… Pe un ecran nou sau într-un joc nou, MARIX pornește
+ * cu aceste așteptări în loc de zero — așa învață tot mai repede („învață să învețe”).
+ */
+class MarixGeneral {
+    val stats = HashMap<String, DoubleArray>()   // concept -> [încercări, sumă recompense]
+
+    fun record(concept: String, r: Double) {
+        val a = stats.getOrPut(concept) { DoubleArray(2) }
+        a[0] += 1.0; a[1] += r.coerceIn(-2.0, 3.0)
+    }
+
+    /** Așteptarea pentru un concept (0 dacă nu știu nimic), cu încredere crescătoare. */
+    fun prior(concept: String): Double {
+        val a = stats[concept] ?: return 0.0
+        val mean = a[1] / a[0]
+        return (mean * a[0] / (a[0] + 3.0)).coerceIn(-0.4, 0.8)
+    }
+
+    fun rules(n: Int = 6): List<String> = stats.entries.filter { it.value[0] >= 3 }
+        .sortedByDescending { it.value[1] / it.value[0] }.take(n)
+        .map { "DE OBICEI „${it.key}” → ${if (it.value[1] / it.value[0] > 0.1) "ajută" else "nu ajută"} (medie ${"%.2f".format(it.value[1] / it.value[0])}, ${it.value[0].toInt()}×)" }
+
+    fun export(): String = buildString {
+        append("GEN1\n")
+        for ((k, v) in stats) append("${k.replace('\t', ' ')}\t${v[0]}\t${v[1]}\n")
+    }
+
+    fun import(text: String) {
+        val lines = text.lines()
+        if (lines.firstOrNull() != "GEN1") return
+        for (l in lines.drop(1)) {
+            val p = l.split('\t')
+            if (p.size == 3) stats[p[0]] = doubleArrayOf(p[1].toDoubleOrNull() ?: continue, p[2].toDoubleOrNull() ?: continue)
+        }
+    }
+
+    companion object {
+        /** Conceptul unei acțiuni, independent de ecran/joc: textul butonului sau tipul de gest/poziție. */
+        fun concept(c: Candidate): String = when {
+            c.kind == Candidate.Kind.TEXT -> "buton „" + c.label.uppercase().replace(Regex("[^A-ZĂÂÎȘȚ ]"), "").trim().take(20) + "”"
+            c.key.startsWith("pc:") -> "colțul ferestrei"
+            c.key.startsWith("corner:") -> c.label
+            c.key.startsWith("b:") -> "zonă colorată"
+            else -> c.label
+        }
+    }
+}
+
 class MarixCore(
     private val alpha: Double = 0.35,
     private val gamma: Double = 0.8,
@@ -97,6 +147,9 @@ class MarixCore(
 ) {
     val screens = ArrayList<ScreenNode>()
     private var nextId = 1
+    /** experiența generală (comună tuturor jocurilor) — dacă e dată, o folosesc și o îmbogățesc */
+    var general: MarixGeneral? = null
+    private val conceptOf = HashMap<String, String>()
 
     // acțiunea în curs de evaluare
     private class Pending(val screen: ScreenNode, val stat: ActionStat, val time: Long, val bucket: Int?,
@@ -218,7 +271,7 @@ class MarixCore(
         for (c in cands) screen.actions.getOrPut(c.key) {
             // titlul ecranului e rar un buton
             val titlePenalty = if (c.kind == Candidate.Kind.TEXT && obs.title.isNotBlank() && c.label == obs.title && !GOOD_WORDS.contains(c.label.uppercase())) 0.2 else 0.0
-            ActionStat(c.key, c.label, priorFor(c) - titlePenalty)
+            ActionStat(c.key, c.label, priorFor(c) - titlePenalty + (general?.prior(MarixGeneral.concept(c)) ?: 0.0)).also { conceptOf[c.key] = MarixGeneral.concept(c) }
         }.label = c.label
 
         // numerele încă se numără singure: aștept să se termine (adesea apare apoi butonul)
@@ -286,6 +339,7 @@ class MarixCore(
         val target = r + (if (changed && !obs.gameplay) gamma * nextBest else 0.0)
         val st = p.stat
         st.n++
+        general?.record(conceptOf[st.key] ?: st.label, r)
         st.q += alpha * (target - st.q)
         st.lastReward = r
         // fără niciun efect vizibil? crește „plictiseala” pentru acțiunea asta pe ecranul ăsta
