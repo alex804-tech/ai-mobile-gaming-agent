@@ -43,22 +43,85 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     // ------------------------------------------------------------------ cunoștințe învățate
     class ThingStat(var n: Int = 0, var mean: Double = 0.0)
 
+    /**
+     * Ce înseamnă un semn. MARIX compară mai multe IPOTEZE și o alege pe cea care explică cel mai bine ce a văzut,
+     * preferând-o pe cea mai SIMPLĂ (briciul lui Occam): „adună n”, „scade n”, „înmulțește cu n”, „împarte la n”,
+     * „nu face nimic” — sau, dacă niciuna nu se potrivește, o formulă cu parametru liber (penalizată ușor).
+     */
     class OpModel {
-        var n = 0
-        var sDn = 0.0; var sNn = 0.0          // adunare: Δ ≈ a·n
-        var sLl = 0.0; var sLL = 0.0          // înmulțire: ln(c'/c) ≈ b·ln n
-        var errAdd = 0.0; var errMul = 0.0    // erori de predicție (în spațiul logaritmic), înainte de fiecare actualizare
+        /** exemple curate: (înainte, n, după) */
+        val samples = ArrayList<Triple<Int, Int, Int>>()
         /** situațiile în care semnul mi-a luat TOT (înainte, n): rezultatul real e „tăiat” la 0, nu-l folosim la potrivire */
         val zeroed = ArrayList<Pair<Int, Int>>()
-        val a get() = if (sNn > 0) sDn / sNn else 0.0
-        val b get() = if (sLL > 0) sLl / sLL else 0.0
-        val multiplicative get() = n >= 2 && errMul < errAdd
+        var hyp = -1          // ipoteza aleasă
+            private set
+        var a = 0.0           // parametrul ipotezei aditive libere
+            private set
+        var b = 0.0           // parametrul ipotezei multiplicative libere
+            private set
+        val n get() = samples.size
+        val multiplicative get() = hyp in listOf(H_MUL, H_DIV, H_MUL_FREE)
+
+        companion object {
+            const val H_NONE = 0; const val H_ADD = 1; const val H_SUB = 2; const val H_MUL = 3; const val H_DIV = 4
+            const val H_ADD_FREE = 5; const val H_MUL_FREE = 6
+            val NAMES = mapOf(H_NONE to "nu schimbă nimic", H_ADD to "ADUNĂ numărul (c+n)", H_SUB to "SCADE numărul (c−n)",
+                H_MUL to "ÎNMULȚEȘTE cu numărul (c×n)", H_DIV to "ÎMPARTE la număr (c÷n)")
+        }
+
+        private fun predH(h: Int, c: Double, nn: Int): Double {
+            val ln1 = { v: Double -> ln(max(1.0, v) / c) }
+            return when (h) {
+                H_NONE -> 0.0
+                H_ADD -> ln1(c + nn)
+                H_SUB -> ln1(c - nn)
+                H_MUL -> ln1(c * nn)
+                H_DIV -> ln1(c / max(1, nn))
+                H_ADD_FREE -> ln1(c + a * nn)
+                else -> b * ln(max(1.0, nn.toDouble()))
+            }
+        }
+
         fun predictLog(c: Double, nn: Int): Double {
             // a mai murit toată armata într-o situație cel puțin la fel de bună => pericol de moarte
             if (zeroed.any { (b0, n0) -> nn.toDouble() / max(1.0, c) >= n0.toDouble() / max(1, b0) }) return -3.0
-            val add = ln(max(1.0, c + a * nn) / c)
-            val mul = b * ln(max(1.0, nn.toDouble()))
-            return if (n == 0) 0.0 else if (multiplicative) mul else add
+            return if (hyp < 0) 0.0 else predH(hyp, c, nn)
+        }
+
+        fun add(before: Int, nn: Int, after: Int) {
+            samples += Triple(before, nn, after)
+            if (samples.size > 40) samples.removeAt(0)
+            refit()
+        }
+
+        fun refit() {
+            if (samples.isEmpty()) { hyp = -1; return }
+            var sDn = 0.0; var sNn = 0.0; var sLl = 0.0; var sLL = 0.0
+            for ((c, nn, af) in samples) {
+                sDn += (af - c).toDouble() * nn; sNn += nn.toDouble() * nn
+                val L = ln(max(1, af).toDouble() / c); val lnN = ln(max(1.0, nn.toDouble()))
+                sLl += L * lnN; sLL += lnN * lnN
+            }
+            a = if (sNn > 0) sDn / sNn else 0.0
+            b = if (sLL > 0) sLl / sLL else 0.0
+            var best = H_NONE; var bestScore = Double.MAX_VALUE
+            for (h in H_NONE..H_MUL_FREE) {
+                var sse = 0.0
+                for ((c, nn, af) in samples) {
+                    val e = predH(h, c.toDouble(), nn) - ln(max(1, af).toDouble() / c)
+                    sse += e * e
+                }
+                val score = sse + if (h >= H_ADD_FREE) 0.15 else 0.0   // formulele libere „costă” (Occam)
+                if (score < bestScore) { bestScore = score; best = h }
+            }
+            hyp = best
+        }
+
+        fun meaning(): String = when {
+            hyp < 0 -> "necunoscut"
+            hyp == H_ADD_FREE -> "${if (a >= 0) "adună" else "scade"} aproximativ ${"%.2f".format(abs(a))}·n"
+            hyp == H_MUL_FREE -> "${if (b >= 0) "înmulțește" else "împarte"} aproximativ (c×n^${"%.2f".format(b)})"
+            else -> NAMES[hyp]!!
         }
     }
 
@@ -288,26 +351,15 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     }
 
     private fun learnOp(m: OpModel, s: SignToken, before: Int, after: Int) {
-        val c = before.toDouble()
-        val L = ln(max(1, after).toDouble() / c)
         if (after <= 0) {
             m.zeroed += before to s.n
             if (m.zeroed.size > 20) m.zeroed.removeAt(0)
             lessons += "Semnul „${s.sym}${s.n}” mi-a luat TOATĂ armata (aveam $before) — țin minte."
             return
         }
-        if (m.n > 0) { // eroarea fiecărei explicații ÎNAINTE să învețe din exemplul ăsta (test cinstit)
-            val pa = ln(max(1.0, c + m.a * s.n) / c)
-            val pm = m.b * ln(max(1.0, s.n.toDouble()))
-            m.errAdd += (pa - L) * (pa - L)
-            m.errMul += (pm - L) * (pm - L)
-        }
-        val d = (after - before).toDouble()
-        m.sDn += d * s.n; m.sNn += s.n.toDouble() * s.n
-        val lnN = ln(max(1.0, s.n.toDouble()))
-        if (lnN > 0) { m.sLl += L * lnN; m.sLL += lnN * lnN }
-        m.n++
-        if (m.n == 3) lessons += "Semnul „${s.sym}”: ${opMeaning(s.sym, m)}"
+        val old = m.meaning()
+        m.add(before, s.n, after)
+        if (m.meaning() != old && m.n >= 2) lessons += "Semnul „${s.sym}”: cred acum că ${m.meaning()} (din ${m.n} treceri)."
     }
 
     private fun learnSpeeds(o: RunnerObs) {
@@ -448,14 +500,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         else -> "inofensiv"
     }
 
-    fun opMeaning(sym: Char, m: OpModel): String = when {
-        m.n == 0 -> "necunoscut"
-        m.multiplicative && m.b > 0.3 -> "ÎNMULȚEȘTE cu numărul (c×n^${"%.2f".format(m.b)})"
-        m.multiplicative && m.b < -0.3 -> "ÎMPARTE la număr (c×n^${"%.2f".format(m.b)})"
-        !m.multiplicative && m.a > 0.3 -> "ADUNĂ numărul (c+${"%.2f".format(m.a)}·n)"
-        !m.multiplicative && m.a < -0.3 -> "SCADE numărul (c${"%.2f".format(m.a)}·n)"
-        else -> "nu schimbă mare lucru"
-    }
+    fun opMeaning(sym: Char, m: OpModel): String = m.meaning()
 
     fun rules(): List<String> {
         val out = ArrayList<String>()
@@ -474,18 +519,18 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ memorie
     fun export(): String = buildString {
-        append("RUN4\n")
+        append("RUN5\n")
         append("V\t$descent\t$lateral\t$levels\t$hCur\n")
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
         for ((t, i) in typeIndex) append("Y\t$t\t$i\t${expTotal[i]}\n")
         for (f in 0 until NF) if (A[f][f] > 1e-9) append("F\t$f\t${B[f]}\t${A[f].joinToString(",")}\n")
-        for ((c, m) in ops) append("O\t${c.code}\t${m.n}\t${m.sDn}\t${m.sNn}\t${m.sLl}\t${m.sLL}\t${m.errAdd}\t${m.errMul}\t" +
+        for ((c, m) in ops) append("O\t${c.code}\t" + m.samples.joinToString(";") { "${it.first}:${it.second}:${it.third}" } + "\t" +
             m.zeroed.joinToString(";") { "${it.first}:${it.second}" } + "\n")
     }
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "RUN4") return
+        if (lines.firstOrNull() != "RUN5") return
         for (l in lines.drop(1)) {
             val p = l.split('\t')
             when (p[0]) {
@@ -500,11 +545,13 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                     if (f in 0 until NF) { B[f] = p[2].toDouble(); p[3].split(',').forEachIndexed { j, v -> if (j < NF) A[f][j] = v.toDouble() } }
                 }
                 "O" -> ops[p[1].toInt().toChar()] = OpModel().apply {
-                    n = p[2].toInt(); sDn = p[3].toDouble(); sNn = p[4].toDouble(); sLl = p[5].toDouble()
-                    sLL = p[6].toDouble(); errAdd = p[7].toDouble(); errMul = p[8].toDouble()
-                    if (p.size > 9 && p[9].isNotEmpty()) for (z in p[9].split(';')) {
+                    if (p.size > 2 && p[2].isNotEmpty()) for (z in p[2].split(';')) {
+                        val q = z.split(':'); if (q.size == 3) samples += Triple(q[0].toInt(), q[1].toInt(), q[2].toInt())
+                    }
+                    if (p.size > 3 && p[3].isNotEmpty()) for (z in p[3].split(';')) {
                         val q = z.split(':'); if (q.size == 2) zeroed += q[0].toInt() to q[1].toInt()
                     }
+                    refit()
                 }
             }
         }
