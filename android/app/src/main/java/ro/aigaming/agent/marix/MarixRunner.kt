@@ -149,6 +149,18 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private var curE = DoubleArray(MAXT)
     private var curOn = DoubleArray(MAXT)
     private var inContact: Set<String> = emptySet()
+
+    // ---- EPISOADE DE CONTACT: câți oameni aveam ÎNAINTE să ating ceva și câți am DUPĂ ce am trecut de el.
+    // E efectul total al trecerii (un singur număr pe tip de lucru) — mult mai sigur decât regresia pe intervale
+    // de 0,3 s, unde o singură pierdere se „împrăștie” pe zeci de parametri și se pierde în zgomot.
+    private class ContactEvent(val start: Long, val before: Int, val types: MutableSet<Int>, var lastContact: Long, var tainted: Boolean = false)
+    private var openEvent: ContactEvent? = null
+    private val evA = Array(MAXT) { DoubleArray(MAXT) }
+    private val evB = DoubleArray(MAXT)
+    private val evN = DoubleArray(MAXT)
+    private var evW = DoubleArray(MAXT)
+    var contactEvents = 0
+        private set
     private fun fOn(t: Int, lag: Int) = (lag * MAXT + t) * 2
     private fun fDur(t: Int, lag: Int) = (lag * MAXT + t) * 2 + 1
     /** efectul unei atingeri (ln) și efectul pe secundă de contact, însumate peste întârzieri */
@@ -306,6 +318,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             for (pt in pendingTouches) pt.exp[i] += dt
         }
         inContact = now
+        trackEvent(o, now)
 
         // 3. la fiecare 0,3 s: un exemplu pentru regresie (cu 0,3 s întârziere pentru citirea numărului)
         var hit: String? = null
@@ -387,7 +400,60 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         return null
     }
 
-    private fun perPass(t: Int, passSec: Double) = onsetW(t) + durW(t) * passSec
+    private fun trackEvent(o: RunnerObs, now: Set<String>) {
+        val ids = now.mapNotNull { idx(it) }
+        val ev = openEvent
+        if (ev == null) {
+            val sc = stableCount
+            // încep un episod doar dacă știu PROASPĂT câți sunt chiar acum
+            if (ids.isNotEmpty() && sc != null && sc > 0 && o.time - lastReadAt < 600)
+                openEvent = ContactEvent(o.time, sc, ids.toMutableSet(), o.time, tainted = curSign)
+            return
+        }
+        if (ids.isNotEmpty()) { ev.types += ids; ev.lastContact = o.time }
+        if (curSign) ev.tainted = true            // am trecut și printr-o poartă: nu știu ce a făcut fiecare
+        val quiet = o.time - ev.lastContact
+        // n-am mai citit numărul, sau ating ceva încontinuu (fundal): episodul nu mă învață nimic
+        if (quiet > 3500 || o.time - ev.start > 5000) { openEvent = null; return }   // n-am mai citit numărul: nu învăț nimic
+        // gata: nimic atins de 0,7 s și numărul citit proaspăt, neschimbat de 0,3 s (pierderea s-a terminat)
+        val sc = stableCount ?: return
+        if (quiet < 700 || o.time - lastReadAt > 300 || o.time - stableAt < 300) return
+        openEvent = null
+        if (!ev.tainted) learnEvent(ev, sc)
+    }
+
+    private fun learnEvent(ev: ContactEvent, after: Int) {
+        val L = ln(max(1, after).toDouble() / ev.before).coerceIn(-ln(20.0), ln(3.0))
+        val x = DoubleArray(MAXT); for (t in ev.types) x[t] = 1.0
+        for (i in 0 until MAXT) { evB[i] *= 0.995; evN[i] *= 0.995; for (j in 0 until MAXT) evA[i][j] *= 0.995 }
+        for (i in ev.types) { evB[i] += L; evN[i] += 1.0; for (j in ev.types) evA[i][j] += 1.0 }
+        contactEvents++
+        evW = solveSmall(evA, evB, 0.5)
+        refreshStats()
+        log?.invoke("EPISOD: ${ev.types.joinToString { tn -> typeIndex.entries.firstOrNull { it.value == tn }?.let { thingName(it.key) } ?: "?" }}: ${ev.before} → $after (${"%+.2f".format(L)})")
+    }
+
+    private fun solveSmall(a: Array<DoubleArray>, b: DoubleArray, lambda: Double): DoubleArray {
+        val act = (0 until MAXT).filter { a[it][it] > 1e-9 }
+        val n = act.size; val out = DoubleArray(MAXT)
+        if (n == 0) return out
+        val m = Array(n) { i -> DoubleArray(n + 1) { j -> if (j == n) b[act[i]] else a[act[i]][act[j]] + if (i == j) lambda else 0.0 } }
+        for (c in 0 until n) {
+            var p = c; for (r in c + 1 until n) if (abs(m[r][c]) > abs(m[p][c])) p = r
+            val tmp = m[c]; m[c] = m[p]; m[p] = tmp
+            val d = m[c][c]; if (abs(d) < 1e-12) continue
+            for (r in 0 until n) if (r != c) { val f = m[r][c] / d; if (f != 0.0) for (k in c..n) m[r][k] -= f * m[c][k] }
+        }
+        for (i in 0 until n) if (abs(m[i][i]) > 1e-12) out[act[i]] = m[i][n] / m[i][i]
+        return out
+    }
+
+    /** Efectul unei treceri: din episoade (dacă am destule), altfel din regresia fină pe intervale. */
+    private fun perPass(t: Int, passSec: Double): Double {
+        val fine = onsetW(t) + durW(t) * passSec
+        val w = evN[t] / (evN[t] + 3.0)
+        return w * evW[t] + (1 - w) * fine
+    }
 
     private fun refreshStats() {
         for ((t, i) in typeIndex) things.getOrPut(t) { ThingStat() }.apply { n = (expTotal[i] * 10).toInt(); mean = perPass(i, 0.6) }
@@ -606,6 +672,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ nivel terminat
     fun endLevel(won: Boolean) {
+        openEvent?.let { ev -> if (!won && !ev.tainted) learnEvent(ev, 0) }
+        openEvent = null
         val final = max(levelBest, stableCount ?: 0)
         val reward = if (won) ln(1.0 + final) else 0.0
         hN[hCur]++; hSum[hCur] += reward
@@ -628,6 +696,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         levelBest = 0; stableCount = null; lastRawCount = null; pendingTouches.clear()
         exploreUntil = 0L; targetSince = 0L; prev = null; recentKeys.clear(); target = 0.5f; signSeen.clear(); seenSigns.clear()
         slots.clear(); curE = DoubleArray(MAXT); curOn = DoubleArray(MAXT); slotStart = 0L; curSign = false; inContact = emptySet()
+        openEvent = null
     }
 
     // ------------------------------------------------------------------ explicații (limbajul MARIX)
@@ -669,6 +738,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
         for ((t, i) in typeIndex) append("Y\t$t\t$i\t${expTotal[i]}\n")
         for (f in 0 until NF) if (A[f][f] > 1e-9) append("F\t$f\t${B[f]}\t${A[f].joinToString(",")}\n")
+        for (t in 0 until MAXT) if (evA[t][t] > 1e-9) append("E\t$t\t${evB[t]}\t${evN[t]}\t${evA[t].joinToString(",")}\n")
         for ((c, m) in ops) append("O\t${c.code}\t" + m.samples.joinToString(";") { "${it.first}:${it.second}:${it.third}" } + "\t" +
             m.zeroed.joinToString(";") { "${it.first}:${it.second}" } + "\n")
     }
@@ -689,6 +759,10 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                     val f = p[1].toInt()
                     if (f in 0 until NF) { B[f] = p[2].toDouble(); p[3].split(',').forEachIndexed { j, v -> if (j < NF) A[f][j] = v.toDouble() } }
                 }
+                "E" -> {
+                    val t = p[1].toInt()
+                    if (t in 0 until MAXT) { evB[t] = p[2].toDouble(); evN[t] = p[3].toDouble(); p[4].split(',').forEachIndexed { j, v -> if (j < MAXT) evA[t][j] = v.toDouble() } }
+                }
                 "O" -> ops[p[1].toInt().toChar()] = OpModel().apply {
                     if (p.size > 2 && p[2].isNotEmpty()) for (z in p[2].split(';')) {
                         val q = z.split(':'); if (q.size == 3) samples += Triple(q[0].toInt(), q[1].toInt(), q[2].toInt())
@@ -701,6 +775,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             }
         }
         wts = solve()
+        evW = solveSmall(evA, evB, 0.5)
         refreshStats()
         applyBook(book)
     }
