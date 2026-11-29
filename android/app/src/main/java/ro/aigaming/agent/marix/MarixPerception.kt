@@ -90,10 +90,9 @@ class MarixPerception {
                 continue        // e deja un buton cu text
             }
             if (overlay != null && Rect.intersects(overlay, r)) continue
-            val i = ((b[1] + b[3]) / 2) * fw + (b[0] + b[2]) / 2
-            val hueB = (hH[i] / 30f).toInt()
+            val (shape, hueB) = shapePrint(mask, hH, fw, b)
             val gx = (cx / w * 6).toInt(); val gy = (cy / h * 12).toInt()
-            cands += Candidate("b:$gx,$gy:$hueB", "zonă colorată ($gx,$gy)", cx, cy, Candidate.Kind.BLOB,
+            cands += Candidate("b:$gx,$gy:$hueB:$shape", "obiect ${hueNameShort(hueB)} formă $shape ($gx,$gy)", cx, cy, Candidate.Kind.BLOB,
                 floatArrayOf(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat()))
             if (++added >= 6) break
         }
@@ -152,6 +151,28 @@ class MarixPerception {
     }
 
     fun reset() { prevGray = null }
+
+    /**
+     * „Amprenta formei”: obiectul pe o grilă 4×4 (1 = plin, 0 = gol — de ex. un „X” alb tăiat într-un cerc colorat),
+     * ca număr hex de 4 cifre, + nuanța dominantă (30°). Aceeași formă arată la fel pe orice ecran și în orice joc.
+     */
+    private fun shapePrint(mask: BooleanArray, hH: FloatArray, w: Int, b: IntArray): Pair<String, Int> {
+        var bits = 0
+        val bw = b[2] - b[0] + 1; val bh = b[3] - b[1] + 1
+        val hist = IntArray(12)
+        for (gy in 0 until 4) for (gx in 0 until 4) {
+            var on = 0; var all = 0
+            for (y in b[1] + gy * bh / 4 until b[1] + (gy + 1) * bh / 4) for (x in b[0] + gx * bw / 4 until b[0] + (gx + 1) * bw / 4) {
+                all++
+                val i = y * w + x
+                if (mask[i]) { on++; hist[(hH[i] / 30f).toInt().coerceIn(0, 11)]++ }
+            }
+            if (all > 0 && on * 2 >= all) bits = bits or (1 shl (gy * 4 + gx))
+        }
+        return String.format("%04x", bits) to hist.indices.maxByOrNull { hist[it] }!!
+    }
+
+    private fun hueNameShort(h30: Int) = hueName(h30 * 30 + 8)
 
     private fun components(mask: BooleanArray, w: Int, h: Int, minArea: Int): List<IntArray> {
         val seen = BooleanArray(mask.size)

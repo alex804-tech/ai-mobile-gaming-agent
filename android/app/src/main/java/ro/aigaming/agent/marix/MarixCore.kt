@@ -133,7 +133,8 @@ class MarixGeneral {
             c.kind == Candidate.Kind.TEXT -> "buton „" + c.label.uppercase().replace(Regex("[^A-ZĂÂÎȘȚ ]"), "").trim().take(20) + "”"
             c.key.startsWith("pc:") -> "colțul ferestrei"
             c.key.startsWith("corner:") -> c.label
-            c.key.startsWith("b:") -> "zonă colorată"
+            // obiectele: după FORMĂ și culoare (nu după loc) — un „X” care a închis o fereastră e încercat și în altă parte
+            c.key.startsWith("b:") -> c.key.split(':').let { p -> if (p.size >= 4) "formă ${p[3]} / ${hueName(p[2].toIntOrNull()?.let { it * 30 + 8 } ?: 0)}" else "zonă colorată" }
             else -> c.label
         }
     }
