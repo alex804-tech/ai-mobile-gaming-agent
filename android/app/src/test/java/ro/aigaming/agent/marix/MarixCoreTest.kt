@@ -242,4 +242,19 @@ class MarixCoreTest {
         println(general.rules().joinToString("\n"))
         assertTrue("experiența din alt joc ar trebui să ajute: ${withExp.average()} vs ${noExp.average()}", withExp.average() < noExp.average() - 1.0)
     }
+
+    @Test
+    fun ocrNoiseDoesNotSplitAScreen() {
+        val core = MarixCore()
+        val h = 0x0F0F0F0FL
+        val a = core.identify(MarixObservation(0, h, setOf("BUILD", "MAY"), emptyList(), title = "BUILD")).first
+        for (noise in listOf("MAX", "MAYY", "AMAY", "MAXY")) {
+            val b = core.identify(MarixObservation(0, h, setOf("BUILD", noise), emptyList(), title = "BUILD")).first
+            assertTrue("„$noise” a creat alt ecran", a === b)
+        }
+        // dar un ecran cu alt text și altă imagine rămâne alt ecran
+        val c = core.identify(MarixObservation(0, 0x7777AAAAL, setOf("LEVEL", "FAILED"), emptyList(), title = "LEVEL FAILED")).first
+        assertTrue(a !== c)
+        assertTrue(MarixCore.editDistance1("MAX", "MAXY") && !MarixCore.editDistance1("MAX", "AMAY"))
+    }
 }

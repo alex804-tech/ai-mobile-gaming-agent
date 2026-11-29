@@ -225,6 +225,29 @@ class MarixCore(
             return if (union == 0) 0.0 else inter.toDouble() / union
         }
 
+        /** Jaccard în care două cuvinte se potrivesc și dacă diferă printr-o singură literă (≥3 litere). */
+        fun fuzzyJaccard(a: Set<String>, b: Set<String>): Double {
+            if (a.isEmpty() && b.isEmpty()) return 1.0
+            fun near(x: String, set: Set<String>) = x in set || (x.length >= 3 && set.any { it.length >= 3 && editDistance1(x, it) })
+            val inter = (a.count { near(it, b) } + b.count { near(it, a) }) / 2.0
+            val union = a.size + b.size - inter
+            return if (union <= 0) 0.0 else inter / union
+        }
+
+        /** Distanța de editare ≤ 1 (o literă schimbată, adăugată sau lipsă). */
+        fun editDistance1(x: String, y: String): Boolean {
+            if (x == y) return true
+            val dl = x.length - y.length
+            if (abs(dl) > 1) return false
+            var i = 0; var j = 0; var diff = 0
+            while (i < x.length && j < y.length) {
+                if (x[i] == y[j]) { i++; j++; continue }
+                if (++diff > 1) return false
+                when { dl > 0 -> i++; dl < 0 -> j++; else -> { i++; j++ } }
+            }
+            return diff + (x.length - i) + (y.length - j) <= 1
+        }
+
         fun hamming(a: Long, b: Long) = java.lang.Long.bitCount(a xor b)
     }
 
@@ -233,17 +256,20 @@ class MarixCore(
         var best: ScreenNode? = null
         var bestScore = 0.0
         for (s in screens) {
-            val textSim = if (obs.tokens.isNotEmpty() || s.tokens.isNotEmpty()) jaccard(obs.tokens, s.tokens) else -1.0
+            // potrivire „tolerantă”: OCR-ul citește aceeași etichetă mică o dată „MAX”, altă dată „MAY”/„MAXY”
+            val textSim = if (obs.tokens.isNotEmpty() || s.tokens.isNotEmpty()) fuzzyJaccard(obs.tokens, s.tokens) else -1.0
             val pa = obs.palette; val pb = s.palette
             val visSim = if (obs.tokens.isEmpty() && pa != null && pb != null && pa.size == pb.size)
                 pa.indices.sumOf { min(pa[it], pb[it]).toDouble() }   // cât de asemănătoare sunt culorile
             else 1.0 - hamming(obs.hash, s.hash) / 64.0
             // cu destul text, textul decide (animațiile — strălucirea unui buton — schimbă imaginea, nu ecranul)
-            val score = when {
+            var score = when {
                 textSim < 0 -> visSim
                 obs.tokens.size >= 3 && s.tokens.size >= 3 -> 0.9 * textSim + 0.1 * visSim
                 else -> 0.65 * textSim + 0.35 * visSim
             }
+            // același titlu mare și aceeași imagine = același ecran (cuvintele mărunte citite greșit nu contează)
+            if (obs.title.isNotBlank() && obs.title == s.title && visSim >= 0.85) score += 0.15
             if (score > bestScore) { bestScore = score; best = s }
         }
         val threshold = if (obs.tokens.isNotEmpty()) 0.6 else 0.86
@@ -294,7 +320,8 @@ class MarixCore(
         // bun-simț: dacă n-am mai făcut nimic de 6 s, nu mai aștept nimic — acționez
         if (lastActTime == 0L) lastActTime = obs.time
         val impatient = obs.time - lastActTime > 6000
-        if (animating && obs.time - screenSince < 3000 && !impatient) return MarixDecision.Wait("Aștept să se termine numărătoarea…")
+        // (cel mult 2,5 s de la ultima acțiune: niște cifre care „pâlpâie” la citire nu sunt o numărătoare)
+        if (animating && obs.time - screenSince < 3000 && obs.time - lastActTime < 2500) return MarixDecision.Wait("Aștept să se termine numărătoarea…")
 
         // alegerea acțiunii: valoarea învățată + încrederea + curiozitate (UCB)
         val totalN = cands.sumOf { screen.actions[it.key]!!.n } + 1
