@@ -62,7 +62,21 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         }
     }
 
-    val things = HashMap<String, ThingStat>()
+    /** Pentru fiecare tip de lucru (culoare): efectul învățat, în ln(număr) pe SECUNDĂ de contact. */
+    val things = HashMap<String, ThingStat>()   // n = secunde de contact văzute (×10), mean = efect/secundă
+
+    // regresie (ridge) pe timpul de contact: L = Σ w_tip · secunde_contact_tip  — desparte cauzele amestecate
+    companion object { const val MAXT = 16; const val SLOT_MS = 300L }
+    private val typeIndex = LinkedHashMap<String, Int>()
+    private val A = Array(MAXT) { DoubleArray(MAXT) }
+    private val B = DoubleArray(MAXT)
+    private val expTotal = DoubleArray(MAXT)
+    private var wts = DoubleArray(MAXT)
+    private class Slot(val end: Long, val e: DoubleArray, val count: Int?, val sign: Boolean)
+    private val slots = ArrayDeque<Slot>()
+    private var curE = DoubleArray(MAXT)
+    private var slotStart = 0L
+    private var curSign = false
     val ops = HashMap<Char, OpModel>()
     var descent = 0.30          // cât de repede coboară lucrurile spre mine (ecrane/s)
     var lateral = 0.50          // cât de repede mă pot muta stânga-dreapta (ecrane/s)
@@ -76,7 +90,9 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private var hCur = 1
 
     // ------------------------------------------------------------------ memoria de scurtă durată
-    private class Touch(val time: Long, val thingType: String?, val sign: SignToken?, val before: Int)
+    private class Touch(val time: Long, val sign: SignToken, val before: Int, val stableFor: Long) {
+        val exp = DoubleArray(MAXT)   // contactele din timpul așteptării (le scădem efectul)
+    }
     private val pendingTouches = ArrayList<Touch>()
     private val recentKeys = HashMap<String, Long>()
     private var lastRawCount: Int? = null
@@ -123,81 +139,116 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         return if (c != null) c.xL to c.xR else (s.x - 0.12f) to (s.x + 0.12f)
     }
 
-    // ------------------------------------------------------------------ învățare: atingeri → efecte
+    // ------------------------------------------------------------------ învățare
+    private fun idx(type: String): Int? = typeIndex[type] ?: if (typeIndex.size < MAXT) typeIndex.size.also { typeIndex[type] = it } else null
+
+    /** Lucrurile cu care sunt în contact acum (se suprapun cu mine). */
+    private fun contacts(o: RunnerObs, carriers: Set<SeenThing>): Set<String> {
+        val l = o.selfX - o.selfHalfW * 0.8f; val r = o.selfX + o.selfHalfW * 0.8f
+        return o.things.filter { it !in carriers && it.xR >= l && it.xL <= r && it.yB >= o.selfTop && it.yT <= o.selfBottom }
+            .map { it.type }.toSet()
+    }
+
     private fun detectAndResolveTouches(o: RunnerObs): String? {
         val before = stableCount
-        val zoneTop = o.selfTop - 0.005f
-        val zoneBot = o.selfTop + 0.05f
-        val l = o.selfX - o.selfHalfW * 0.8f
-        val r = o.selfX + o.selfHalfW * 0.8f
-        if (before != null) {
-            val carriers = HashSet<SeenThing>()
-            // trec printr-o singură poartă odată: cea în care intru cel mai mult, în momentul trecerii
-            var bestSign: SignToken? = null
-            var bestOv = 0f
-            for (s in o.signs) {
-                val span = signSpan(o, s)
-                carrierOf(o, s)?.let { carriers += it }
-                val sy = carrierOf(o, s)?.yB ?: (s.y + 0.03f)
-                if (sy !in zoneTop..zoneBot) continue
-                val ov = min(span.second, r) - max(span.first, l)
-                if (ov > bestOv) { bestOv = ov; bestSign = s }
-            }
-            if (bestSign != null && (recentKeys["sign"] ?: 0L) <= o.time - 700) {
-                recentKeys["sign"] = o.time
-                pendingTouches += Touch(o.time, null, bestSign, before)
-            }
-            for (t in o.things) {
-                if (t in carriers) continue
-                if (t.yB !in zoneTop..zoneBot) continue
-                if (t.xR < l || t.xL > r) continue
-                val k = "t:${t.type}:${(t.cx * 8).toInt()}"
-                if ((recentKeys[k] ?: 0L) > o.time - 900) continue
-                recentKeys[k] = o.time
-                pendingTouches += Touch(o.time, t.type, null, before)
-            }
+        val carriers = o.signs.mapNotNull { carrierOf(o, it) }.toSet()
+        val dt = prev?.let { ((o.time - it.time) / 1000.0).coerceIn(0.0, 0.2) } ?: 0.0
+
+        // 1. semne: trec printr-o singură poartă odată — cea în care intru cel mai mult, în momentul trecerii
+        val zoneTop = o.selfTop - 0.005f; val zoneBot = o.selfTop + 0.05f
+        val l = o.selfX - o.selfHalfW * 0.8f; val r = o.selfX + o.selfHalfW * 0.8f
+        var bestSign: SignToken? = null
+        var bestOv = 0f
+        for (s in o.signs) {
+            val sy = carrierOf(o, s)?.yB ?: (s.y + 0.03f)
+            if (sy !in zoneTop..zoneBot) continue
+            val span = signSpan(o, s)
+            val ov = min(span.second, r) - max(span.first, l)
+            if (ov > bestOv) { bestOv = ov; bestSign = s }
         }
-        // rezolvarea: după ~0,9 s vedem cât s-a schimbat numărul
+        if (bestSign != null && (recentKeys["sign"] ?: 0L) <= o.time - 700) {
+            recentKeys["sign"] = o.time
+            curSign = true
+            if (before != null) pendingTouches += Touch(o.time, bestSign, before, o.time - stableAt)
+        }
+
+        // 2. contactul cu lucrurile (în secunde)
+        for (t in contacts(o, carriers)) {
+            val i = idx(t) ?: continue
+            curE[i] += dt
+            for (pt in pendingTouches) pt.exp[i] += dt
+        }
+
+        // 3. la fiecare 0,3 s: un exemplu pentru regresie (cu 0,3 s întârziere pentru citirea numărului)
         var hit: String? = null
-        val after = stableCount ?: return null
-        val due = pendingTouches.filter { o.time - it.time >= 900 }
-        if (due.isEmpty()) return null
-        pendingTouches.removeAll(due)
-        // atingeri aproape simultane (sub 0,4 s) împart efectul
-        val groups = LinkedHashMap<Long, MutableList<Touch>>()
-        var g0 = Long.MIN_VALUE
-        for (t in due.sortedBy { it.time }) {
-            if (g0 == Long.MIN_VALUE || t.time - g0 > 400) g0 = t.time
-            groups.getOrPut(g0) { ArrayList() } += t
+        if (slotStart == 0L) slotStart = o.time
+        if (o.time - slotStart >= SLOT_MS) {
+            slots.addLast(Slot(o.time, curE, stableCount, curSign))
+            if (slots.size > 4) slots.removeFirst()
+            curE = DoubleArray(MAXT); curSign = false; slotStart = o.time
+            hit = learnFromSlots()
         }
-        for ((_, g) in groups) {
-            val b = g.minByOrNull { it.time }!!.before
-            if (b <= 0) continue
-            val total = ln(max(1, after).toDouble() / b)
-            val signs = g.filter { it.sign != null }
-            val objs = g.filter { it.thingType != null }
-            var rest = total
-            for (t in signs) {
-                val s = t.sign!!
-                // dacă au fost și alte lucruri atinse, semnul primește doar efectul „normal” prezis (dacă îl știm)
-                val m = ops.getOrPut(s.sym) { OpModel() }
-                if (objs.isEmpty() && signs.size == 1) learnOp(m, s, b, after)
-                rest -= m.predictLog(b.toDouble(), s.n)
-            }
-            if (objs.isNotEmpty()) {
-                val share = (if (signs.isEmpty()) total else rest) / objs.size
-                for (t in objs) {
-                    val st = things.getOrPut(t.thingType!!) { ThingStat() }
-                    st.n++
-                    val a = max(1.0 / st.n, 0.25)
-                    st.mean += a * (share - st.mean)
-                    if (share < -0.15) hit = "am pierdut ${((1 - exp(share)) * 100).toInt()}% la „${thingName(t.thingType)}”"
-                    if (st.n == 3) lessons += "„${thingName(t.thingType)}”: ${verdict(st.mean)} (după 3 atingeri)."
-                }
-            }
+
+        // 4. semnele: după 0,9 s vedem efectul
+        val after = stableCount ?: return hit
+        val due = pendingTouches.filter { o.time - it.time >= 900 }
+        pendingTouches.removeAll(due)
+        for (t in due) {
+            val m = ops.getOrPut(t.sign.sym) { OpModel() }
+            // scădem ce au făcut lucrurile atinse între timp (dacă știm)
+            var adj = 0.0
+            for (i in 0 until MAXT) adj += wts[i] * t.exp[i]
+            val L = ln(max(1, after).toDouble() / max(1, t.before)) - adj
+            // învățăm doar din treceri curate: număr stabil înainte, schimbare plauzibilă
+            if (t.before > 0 && t.stableFor >= 350 && abs(L) < ln(40.0)) learnOp(m, t.sign, t.before, if (after <= 0) 0 else max(1, (t.before * exp(L)).toInt()))
         }
         if (lessons.size > 30) lessons.removeAt(0)
         return hit
+    }
+
+    private fun learnFromSlots(): String? {
+        if (slots.size < 4) return null
+        val s0 = slots[0]; val s1 = slots[1]; val s2 = slots[2]; val s3 = slots[3]
+        // schimbarea numărului în (t1, t3] vine din contactele din (t0, t2] (citirea întârzie ~0,3 s)
+        if (s1.sign || s2.sign || s3.sign) return null
+        val c1 = s1.count ?: return null; val c3 = s3.count ?: return null
+        if (c1 <= 0) return null
+        val L = ln(max(1, c3).toDouble() / c1)
+        if (abs(L) > ln(20.0)) return null // citire greșită
+        val x = DoubleArray(MAXT) { s1.e[it] + s2.e[it] }
+        if (x.all { it == 0.0 } && L == 0.0) return null
+        for (i in 0 until MAXT) { for (j in 0 until MAXT) A[i][j] = A[i][j] * 0.998 + x[i] * x[j]; B[i] = B[i] * 0.998 + x[i] * L; expTotal[i] += x[i] }
+        wts = solve()
+        for ((t, i) in typeIndex) things.getOrPut(t) { ThingStat() }.apply { n = (expTotal[i] * 10).toInt(); mean = wts[i] }
+        if (L < -0.2) {
+            val worst = typeIndex.entries.filter { x[it.value] > 0 }.minByOrNull { wts[it.value] * x[it.value] }
+            if (worst != null && wts[worst.value] < -0.1) {
+                val tn = thingName(worst.key)
+                val st = things[worst.key]!!
+                if (st.n in 30..40) lessons += "„$tn”: ${verdict(st.mean)} (după ${st.n / 10} s de contact)."
+                return "am pierdut ${((1 - exp(L)) * 100).toInt()}% (contact cu „$tn”)"
+            }
+        }
+        return null
+    }
+
+    /** (A + λI) w = B, eliminare Gauss. */
+    private fun solve(): DoubleArray {
+        val n = typeIndex.size
+        if (n == 0) return DoubleArray(MAXT)
+        val m = Array(n) { i -> DoubleArray(n + 1) { j -> if (j == n) B[i] else A[i][j] + if (i == j) 0.05 else 0.0 } }
+        for (c in 0 until n) {
+            var p = c
+            for (r in c + 1 until n) if (abs(m[r][c]) > abs(m[p][c])) p = r
+            val tmp = m[c]; m[c] = m[p]; m[p] = tmp
+            val d = m[c][c]
+            if (abs(d) < 1e-12) continue
+            for (r in 0 until n) if (r != c) {
+                val f = m[r][c] / d
+                if (f != 0.0) for (k in c..n) m[r][k] -= f * m[c][k]
+            }
+        }
+        return DoubleArray(MAXT) { i -> if (i < n && abs(m[i][i]) > 1e-12) m[i][n] / m[i][i] else 0.0 }
     }
 
     private fun learnOp(m: OpModel, s: SignToken, before: Int, after: Int) {
@@ -247,11 +298,15 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         return (m?.predictLog(c, s.n) ?: 0.0) + curiosity
     }
 
-    private fun effectOfThing(type: String): Double {
-        val st = things[type]
-        val curiosity = 0.08 / (1 + (st?.n ?: 0))
-        return (if (st == null || st.n == 0) 0.0 else st.mean) + curiosity
+    private fun effectOfThing(type: String, passSec: Double): Double {
+        val i = typeIndex[type]
+        val seen = if (i == null) 0.0 else expTotal[i]
+        val curiosity = 0.08 / (1 + seen * 3)
+        return (if (i == null) 0.0 else wts[i] * passSec) + curiosity
     }
+
+    /** Efectul învățat al unui tip de lucru, pe secundă de contact (pentru teste/explicații). */
+    fun thingEffectPerSecond(type: String): Double = typeIndex[type]?.let { wts[it] } ?: 0.0
 
     private fun choose(o: RunnerObs): RunnerPlan {
         val c = (stableCount ?: 10).toDouble().coerceAtLeast(1.0)
@@ -270,7 +325,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             if (t in carriers) continue
             val d = o.selfTop - t.yB
             if (d < -0.01f || d > 0.6f) continue
-            items += Item(t.xL, t.xR, max(0f, d), effectOfThing(t.type), thingName(t.type))
+            val pass = ((t.yB - t.yT) + (o.selfBottom - o.selfTop)) / descent
+            items += Item(t.xL, t.xR, max(0f, d), effectOfThing(t.type, pass.coerceIn(0.1, 3.0)), thingName(t.type))
         }
 
         fun score(x: Float): Double {
@@ -325,6 +381,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         levels++
         levelBest = 0
         pendingTouches.clear()
+        slots.clear(); curE = DoubleArray(MAXT); slotStart = 0L
         // următorul orizont: UCB
         val total = hN.sum().coerceAtLeast(1)
         var bi = 0; var bv = Double.NEGATIVE_INFINITY
@@ -339,6 +396,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     fun resetLevel() {
         levelBest = 0; stableCount = null; lastRawCount = null; pendingTouches.clear()
         exploreUntil = 0L; targetSince = 0L; prev = null; recentKeys.clear(); target = 0.5f
+        slots.clear(); curE = DoubleArray(MAXT); slotStart = 0L; curSign = false
     }
 
     // ------------------------------------------------------------------ explicații (limbajul MARIX)
@@ -349,8 +407,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     }
 
     private fun verdict(m: Double) = when {
-        m < -0.15 -> "PERICOL (pierd ${((1 - exp(m)) * 100).toInt()}%)"
-        m > 0.15 -> "bun (+${((exp(m) - 1) * 100).toInt()}%)"
+        m < -0.15 -> "PERICOL (pierd ${((1 - exp(m)) * 100).toInt()}% pe secundă de contact)"
+        m > 0.15 -> "bun (+${((exp(m) - 1) * 100).toInt()}% pe secundă de contact)"
         else -> "inofensiv"
     }
 
@@ -367,8 +425,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val out = ArrayList<String>()
         for ((s, m) in ops.entries.sortedByDescending { it.value.n }) if (m.n > 0)
             out += "SEMN „$s N” → ${opMeaning(s, m)}   [${m.n} treceri]"
-        for ((t, st) in things.entries.sortedBy { it.value.mean }) if (st.n >= 2)
-            out += "LUCRU „${thingName(t)}” → ${verdict(st.mean)}   [${st.n} atingeri]"
+        for ((t, st) in things.entries.sortedBy { it.value.mean }) if (st.n >= 5)
+            out += "LUCRU „${thingName(t)}” → ${verdict(st.mean)}   [${"%.1f".format(st.n / 10.0)} s de contact]"
         val tried = horizons.indices.filter { hN[it] > 0 }
         if (tried.isNotEmpty()) out += "PRIVESC ÎNAINTE ${"%.2f".format(horizons[hCur])} " +
             "(încercate: " + tried.joinToString { "${"%.2f".format(horizons[it])}→${"%.1f".format(hSum[it] / hN[it])}" } + ")"
@@ -376,21 +434,21 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         return out
     }
 
-    fun summary(): String = "Corp: ${ops.size} semne înțelese · ${things.count { it.value.n >= 2 }} tipuri de lucruri cunoscute · $levels niveluri"
+    fun summary(): String = "Corp: ${ops.size} semne înțelese · ${things.count { it.value.n >= 5 }} tipuri de lucruri cunoscute · $levels niveluri"
 
     // ------------------------------------------------------------------ memorie
     fun export(): String = buildString {
-        append("RUN2\n")
+        append("RUN3\n")
         append("V\t$descent\t$lateral\t$levels\t$hCur\n")
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
-        for ((t, s) in things) append("T\t$t\t${s.n}\t${s.mean}\n")
+        for ((t, i) in typeIndex) append("Y\t$t\t$i\t${expTotal[i]}\t${B[i]}\t${A[i].joinToString(",")}\n")
         for ((c, m) in ops) append("O\t${c.code}\t${m.n}\t${m.sDn}\t${m.sNn}\t${m.sLl}\t${m.sLL}\t${m.errAdd}\t${m.errMul}\t" +
             m.zeroed.joinToString(";") { "${it.first}:${it.second}" } + "\n")
     }
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "RUN2") return
+        if (lines.firstOrNull() != "RUN3") return
         for (l in lines.drop(1)) {
             val p = l.split('\t')
             when (p[0]) {
@@ -399,7 +457,13 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                     p[1].split(',').forEachIndexed { i, v -> if (i < hN.size) hN[i] = v.toInt() }
                     p[2].split(',').forEachIndexed { i, v -> if (i < hSum.size) hSum[i] = v.toDouble() }
                 }
-                "T" -> things[p[1]] = ThingStat(p[2].toInt(), p[3].toDouble())
+                "Y" -> {
+                    val i = p[2].toInt()
+                    if (i in 0 until MAXT) {
+                        typeIndex[p[1]] = i; expTotal[i] = p[3].toDouble(); B[i] = p[4].toDouble()
+                        p[5].split(',').forEachIndexed { j, v -> if (j < MAXT) A[i][j] = v.toDouble() }
+                    }
+                }
                 "O" -> ops[p[1].toInt().toChar()] = OpModel().apply {
                     n = p[2].toInt(); sDn = p[3].toDouble(); sNn = p[4].toDouble(); sLl = p[5].toDouble()
                     sLL = p[6].toDouble(); errAdd = p[7].toDouble(); errMul = p[8].toDouble()
@@ -409,5 +473,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                 }
             }
         }
+        wts = solve()
+        for ((t, k) in typeIndex) things[t] = ThingStat((expTotal[k] * 10).toInt(), wts[k])
     }
 }

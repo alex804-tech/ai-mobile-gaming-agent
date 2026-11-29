@@ -15,7 +15,8 @@ import kotlin.random.Random
  * Un joc de alergare simulat, cu reguli ASCUNSE de MARIX:
  *  - porți cu semne: „+” adună, „x” înmulțește, „-” scade, „÷” împarte (MARIX nu știe ce înseamnă simbolurile);
  *  - stâlpi mov („c9i”) care omoară 40% din mulțime;
- *  - flori galbene („c2”) care nu fac nimic.
+ *  - flori galbene („c2”) care nu fac nimic;
+ *  - mulțimi dușmane roșii („c0”) pe tot drumul: luptă care durează (pierderi treptate), de neocolit.
  * Verificăm că învață singur sensul semnelor, pericolele și că joacă tot mai bine.
  */
 class MarixRunnerTest {
@@ -44,7 +45,8 @@ class MarixRunnerTest {
         }
 
         fun spawnRow() {
-            when (rnd.nextInt(3)) {
+            when (rnd.nextInt(4)) {
+                3 -> objs += Obj("c0", 0.1f, 0.9f, 0.12f, 0.1f)
                 0 -> { objs += gate(0.08f, 0.48f); objs += gate(0.52f, 0.92f) }
                 1 -> repeat(1 + rnd.nextInt(2)) { val x = 0.12f + rnd.nextFloat() * 0.62f; objs += Obj("c9i", x, x + 0.14f, 0.12f, 0.1f) }
                 else -> repeat(2) { val x = 0.1f + rnd.nextFloat() * 0.75f; objs += Obj("c2", x, x + 0.08f, 0.12f, 0.04f) }
@@ -67,6 +69,8 @@ class MarixRunnerTest {
             if (t >= nextRow && rowsLeft > 0) { spawnRow(); rowsLeft--; nextRow = t + 1300 }
             val gatesCrossing = ArrayList<Obj>()
             for (o in objs) {
+                // luptă: cât timp mă ating de dușmani, pierd treptat
+                if (o.type == "c0" && o.yB >= selfTop && o.yB - o.h <= selfTop + 0.1f) count = (count * 0.95).toInt()
                 val before = o.yB
                 o.yB += speed * 0.05f
                 if (!o.done && before < selfTop && o.yB >= selfTop) {
@@ -126,8 +130,9 @@ class MarixRunnerTest {
         assertTrue("„x” ar trebui să fie înmulțire: ${m.opMeaning('x', times)}", times.multiplicative && times.b in 0.7..1.3)
         assertTrue("„-” ar trebui să scadă: ${m.opMeaning('-', minus)}", minus.predictLog(40.0, 10) < -0.1)
         assertTrue("„÷” ar trebui să micșoreze: ${m.opMeaning('÷', div)}", div.predictLog(40.0, 2) < -0.3)
-        assertTrue("stâlpii mov ar trebui să fie periculoși", (m.things["c9i"]?.mean ?: 0.0) < -0.2)
-        assertTrue("florile galbene ar trebui să fie inofensive", abs(m.things["c2"]?.mean ?: 0.0) < 0.15)
+        assertTrue("stâlpii mov ar trebui să fie periculoși: ${m.thingEffectPerSecond("c9i")}", m.thingEffectPerSecond("c9i") < -0.3)
+        assertTrue("dușmanii roșii ar trebui să fie periculoși: ${m.thingEffectPerSecond("c0")}", m.thingEffectPerSecond("c0") < -0.3)
+        assertTrue("florile galbene ar trebui să fie inofensive: ${m.thingEffectPerSecond("c2")}", abs(m.thingEffectPerSecond("c2")) < 0.15)
         assertTrue("ar trebui să joace mult mai bine decât la întâmplare ($late vs $rnd)", late > rnd + 1.5)
         assertTrue("experiența ar trebui să conteze ($late vs fără memorie $am)", late > am + 0.8)
     }
