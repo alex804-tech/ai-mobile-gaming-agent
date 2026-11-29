@@ -53,6 +53,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         memory.setStrategyState("marix", JSONObject().put("data", core.export()))
         memory.setStrategyState("marix_self", JSONObject().put("data", self.export()))
         memory.setStrategyState("marix_runner", JSONObject().put("data", runner.export()))
+        memory.save()   // pe disc imediat (dacă aplicația e închisă brusc, nu se pierde nimic)
     }
 
     // ------------------------------------------------------------------ citirea textului (în fundal)

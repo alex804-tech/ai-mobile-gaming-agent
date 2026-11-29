@@ -254,6 +254,7 @@ object AgentEngine {
         var paused = false
         var blackSince = 0L
         var stopReason = "oprit de utilizator"
+        var lastVault = SystemClock.uptimeMillis()
         val rnd = Random(System.nanoTime())
 
         while (!stopFlag) {
@@ -380,6 +381,11 @@ object AgentEngine {
                 stats.actedSteps++
                 if (change > threshold) { stats.effective++; noChange = 0 } else noChange++
             }
+            if (SystemClock.uptimeMillis() - lastVault > 180_000) {   // la 3 minute: salvez pe disc + copie în afara aplicației
+                lastVault = SystemClock.uptimeMillis()
+                memory.save()
+                KnowledgeVault.autoBackup(ctx)
+            }
             if (stats.steps % 5 == 0) {
                 learned = strategy.learnedSummary()
                 rules = strategy.knowledgeRules()
@@ -395,6 +401,8 @@ object AgentEngine {
         memory.addTotal("games", stats.games.toLong())
         memory.addTotal("wins", stats.wins.toLong())
         memory.save()
+        // copie a tot ce a învățat MARIX în afara aplicației (rămâne și dacă aplicația e ștearsă)
+        if (KnowledgeVault.autoBackup(ctx)) think("Am salvat ce am învățat în Download/MARIX/${KnowledgeVault.FILE_NAME}.", "info")
         learned = strategy.learnedSummary()
         rules = strategy.knowledgeRules()
         notes = memory.notes

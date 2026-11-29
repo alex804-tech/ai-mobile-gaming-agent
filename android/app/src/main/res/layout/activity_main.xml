@@ -223,6 +223,30 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- MEMORIA MARIX -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="💾 MEMORIA MARIX (ce a învățat)" />
+            <TextView
+                android:id="@+id/tvVault"
+                style="@style/Body"
+                android:textSize="13sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnVaultExport"
+                    style="@style/SmallBtn"
+                    android:text="Salvează copie" />
+                <Button
+                    android:id="@+id/btnVaultImport"
+                    style="@style/SmallBtn"
+                    android:layout_marginStart="8dp"
+                    android:text="Încarcă din fișier" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- AUTO-ÎMBUNĂTĂȚIRE -->
         <LinearLayout style="@style/Card">
             <TextView style="@style/CardTitle" android:text="🔁 AUTO-ÎMBUNĂTĂȚIRE (rapoarte către Claude)" />

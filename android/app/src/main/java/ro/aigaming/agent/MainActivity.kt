@@ -33,6 +33,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
 import ro.aigaming.agent.core.AgentEngine
+import ro.aigaming.agent.core.KnowledgeVault
 import ro.aigaming.agent.core.FlightRecorder
 import ro.aigaming.agent.core.Settings
 import java.text.SimpleDateFormat
@@ -151,6 +152,18 @@ class MainActivity : Activity() {
     private fun setupReports() {
         val etGh = findViewById<EditText>(R.id.etGh)
         if (Settings.githubToken(this).isNotBlank()) etGh.hint = "token salvat ✓"
+        findViewById<Button>(R.id.btnVaultExport).setOnClickListener {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "marix-cunostinte-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(Date()) + ".json")
+            }, REQ_VAULT_EXPORT)
+        }
+        findViewById<Button>(R.id.btnVaultImport).setOnClickListener {
+            if (AgentEngine.running) { Toast.makeText(this, "Oprește AI-ul înainte să încarci memoria.", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+            }, REQ_VAULT_IMPORT)
+        }
         findViewById<Button>(R.id.btnGh).setOnClickListener {
             Settings.setGithubToken(this, etGh.text.toString())
             etGh.setText("")
@@ -256,6 +269,23 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode == REQ_VAULT_EXPORT && resultCode == RESULT_OK && uri != null) {
+            Thread {
+                val ok = runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(KnowledgeVault.exportAll(this).toByteArray()) } }.isSuccess
+                runOnUiThread { Toast.makeText(this, if (ok) "Am salvat tot ce a învățat MARIX." else "Nu am putut salva fișierul.", Toast.LENGTH_LONG).show() }
+            }.start()
+            return
+        }
+        if (requestCode == REQ_VAULT_IMPORT && resultCode == RESULT_OK && uri != null) {
+            Thread {
+                val r = runCatching { KnowledgeVault.importAll(this, contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }) }
+                runOnUiThread {
+                    Toast.makeText(this, r.fold({ "Am încărcat memoria MARIX pentru $it jocuri." }, { "Nu am putut încărca: ${it.message}" }), Toast.LENGTH_LONG).show()
+                }
+            }.start()
+            return
+        }
         if (requestCode != REQ_CAPTURE) return
         if (resultCode == RESULT_OK && data != null) {
             ScreenCaptureService.start(this, resultCode, data)
@@ -346,6 +376,13 @@ class MainActivity : Activity() {
         }
         tvThoughts.text = if (sb.isEmpty()) "Aici apar deciziile AI-ului." else sb
 
+        // MEMORIA MARIX
+        findViewById<TextView>(R.id.tvVault).text = "Tot ce învață MARIX se salvează pe telefon și, la fiecare 3 minute și la oprire, " +
+            "și în Download/MARIX/${KnowledgeVault.FILE_NAME} — rămâne acolo chiar dacă ștergi aplicația. " +
+            "După reinstalare apasă „Încarcă din fișier” și MARIX își amintește tot." +
+            (if (KnowledgeVault.lastAutoBackup.isNotBlank()) "
+Ultima copie automată: ${KnowledgeVault.lastAutoBackup}" else "")
+
         // AUTO-ÎMBUNĂTĂȚIRE
         val pend = FlightRecorder.pending(this)
         tvReports.text = buildString {
@@ -359,5 +396,7 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_CAPTURE = 1001
         private const val REQ_NOTIF = 1002
+        private const val REQ_VAULT_EXPORT = 1003
+        private const val REQ_VAULT_IMPORT = 1004
     }
 }
