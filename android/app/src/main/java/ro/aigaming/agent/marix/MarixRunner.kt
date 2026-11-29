@@ -182,6 +182,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private var exploreUntil = 0L
     private var lastReason = ""
     val lessons = ArrayList<String>()
+    /** jurnal de depanare (pe telefon merge în logcat) */
+    var log: ((String) -> Unit)? = null
 
     private fun key(t: SeenThing) = t.type
 
@@ -197,7 +199,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             val jump = sc != null && sc > 0 && (o.count > sc * 8 || o.count * 8 < sc)
             sameReads = if (o.count == lastRawCount) sameReads + 1 else 1
             if (o.count == lastRawCount && o.count >= 0 && (!jump || sameReads >= 3)) {
-                if (stableCount != o.count) { stableCount = o.count; stableAt = o.time }
+                if (stableCount != o.count) { log?.invoke("NUMĂR $stableCount → ${o.count}"); stableCount = o.count; stableAt = o.time }
                 levelBest = max(levelBest, o.count)
             }
             lastRawCount = o.count
@@ -254,6 +256,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             recentKeys["sign"] = o.time
             curSign = true
             if (before != null) pendingTouches += Touch(o.time, bestSign, before, o.time - stableAt)
+            log?.invoke("TRECERE „${bestSign.text}” la x=${"%.2f".format(o.selfX)} · număr înainte $before (stabil de ${o.time - stableAt} ms)")
         }
 
         // un semn aproape de mine (chiar dacă nu l-am văzut trecând) => schimbarea numărului poate veni de la el
@@ -289,6 +292,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             for (i in 0 until MAXT) adj += onsetW(i) * t.on[i] + durW(i) * t.exp[i]
             val L = ln(max(1, after).toDouble() / max(1, t.before)) - adj
             // învățăm doar din treceri curate: număr stabil înainte, schimbare plauzibilă
+            log?.invoke("REZULTAT „${t.sign.text}”: ${t.before} → $after (corecție lucruri ${"%.2f".format(adj)}, stabil ${t.stableFor} ms)")
             if (t.before > 0 && t.stableFor >= 350 && abs(L) < ln(40.0)) learnOp(m, t.sign, t.before, if (after <= 0) 0 else max(1, (t.before * exp(L)).toInt()))
         }
         if (lessons.size > 30) lessons.removeAt(0)

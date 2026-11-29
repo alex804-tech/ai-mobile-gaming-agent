@@ -42,7 +42,10 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     // ------------------------------------------------------------------ minți
     private val core = MarixCore().also { m -> load("marix")?.let { runCatching { m.import(it) } } }
     private val self = MarixSelf().also { m -> load("marix_self")?.let { runCatching { m.import(it) } } }
-    private val runner = MarixRunner().also { m -> load("marix_runner")?.let { runCatching { m.import(it) } } }
+    private val runner = MarixRunner().also { m ->
+        load("marix_runner")?.let { runCatching { m.import(it) } }
+        m.log = { android.util.Log.i("AIAgent", "RUN $it") }
+    }
     private val eyes = MarixPerception()
 
     private fun load(key: String): String? = memory.strategyState(key).optString("data").takeIf { it.isNotBlank() }
