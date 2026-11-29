@@ -70,6 +70,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     private var lastSelf: MarixVision.SelfBlob? = null
     private var lastControl = 0L
     private var lastAct = 0L
+    private var lastBodyTry = 0L
     private var lastOutcomeTitle = ""
     private var lastSaved = 0L
     private var plan = ""
@@ -113,6 +114,16 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             fingerX = (w * (0.5 + 0.3 * sin(2 * PI * t / 1.3))).toFloat()
             return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)),
                 "Mișc degetul ca să aflu ce controlez… (${self.describe()})", id, 0.5f, "explorez corpul")
+        }
+        // curiozitate despre propriul corp: nu știu ce controlez și nu e niciun mesaj pe ecran (joc în desfășurare?)
+        // => pun singur degetul și îl mișc, ca să aflu (cel mult o dată la 8 s)
+        if (!self.known && !holding && !message && full != null && now - lastBodyTry > 8000 && now - lastAct > 800) {
+            lastBodyTry = now
+            holding = true; holdSince = now
+            fingerX = w * 0.5f; fingerY = h * 0.6f
+            mode = "corp"
+            return Decision(listOf(Action.Hold(fingerX, fingerY)),
+                "Sunt curios ce controlez aici — pun degetul și îl mișc.", id, 0.5f, "explorez corpul")
         }
         // am pierdut controlul de puțin timp (animație, luptă): continui ce făceam
         if (holding && now - lastControl < 1500 && !message) {
