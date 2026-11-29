@@ -74,3 +74,22 @@ Teste: MarixRunnerTest (joc de alergare simulat cu reguli ascunse): ultimele 20 
 vs întâmplare 1,95; semnele învățate exact. Simulator rapid în Python (în afara repo-ului) folosit pentru reglaje.
 Telefon (sesiunea 040, v0.7.3): corp redescoperit în câteva secunde, 4 partide / 3 victorii în 40 s.
 Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în nume, strategy:marix, 40–60 s, stop la final).
+
+## 2026-11-29 (după-amiază) — v0.7.4 → v0.9.1
+- Semne: ipoteze concurente cu Occam (adună/scade/înmulțește/împarte/nimic/liber); poarta trecută se identifică
+  ÎN MOMENTUL schimbării numărului (rândul de semne ajuns la mine, cel mai apropiat pe orizontală). Text plutitor
+  („+40” după poartă) ignorat: semnul trebuie să fi venit de departe spre mine.
+- Lucruri: regresie ridge pe atingere + durată, întârzieri 0–0,6 s; obiecte gri (mai închise decât drumul) = „g0”.
+- Numărul meu: doar cifre într-o bulă de CULOAREA MEA (altfel citea numărul dușmanului în lupte).
+- Corp: se învață doar fără meniu/mesaj pe ecran (pe insulă degetul mută camera); se schimbă doar dacă culoarea mea
+  dispare ≥30 cadre; respinge mutarea camerei (>35% din pixeli corelați).
+- Meniuri: BACK, colțurile ecranului, colțul ferestrelor (butoane „X”), amprenta formei 4×4+culoare pentru obiecte.
+- MarixGeneral (games/_marix_general.json): experiență comună tuturor jocurilor pe „concepte” (text buton, formă,
+  colț fereastră…) → prior pentru ecrane/jocuri noi. Test: joc nou, 1 apăsare cu experiență vs 5 fără.
+- KnowledgeVault: copie automată Download/MARIX/marix-cunostinte.json (la 3 min + la oprire), export/import din UI
+  (card „💾 MEMORIA MARIX”), backup Google doar pentru files/games/. Laptop: puntea salvează la fiecare sesiune.
+- Memorii resetate în timpul dezvoltării (date contaminate): RUN8, SELF6. Meniurile păstrate.
+- Telefon: v0.8.x a câștigat niveluri (inclusiv boss + scara bonus), a trecut de insulă și de fereastra „rate us”.
+- Problemă hardware: cablul USB se deconectează des; sesiunea 052 pregătită (out: 052_*), de rulat când e stabil.
+- Următorii pași: recunoaștere de formă mai bogată (eventual rețea mică antrenată pe GPU-ul laptopului),
+  transfer și pentru semne/lucruri între jocuri, jocul Defold, seif pe server (GitHub).
