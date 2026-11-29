@@ -187,4 +187,41 @@ class MarixRunnerTest {
         println("CARTE: primele niveluri — cu carte ${"%.2f".format(score(withBook))}, fără carte ${"%.2f".format(score(noBook))}")
         assertTrue("cartea ar trebui să ajute la început", score(withBook) > score(noBook) + 0.2)
     }
+
+    /** Obstacole care ALUNECĂ stânga-dreapta: MARIX trebuie să prezică unde vor fi. */
+    @Test
+    fun dodgesMovingObstacles() {
+        fun level(m: MarixRunner?, seed: Int): Int {
+            val r = Random(seed)
+            var t = 0L; var x = 0.5f; var count = 100
+            class Mv(var xL: Float, val w: Float, var yB: Float, var vx: Float, var done: Boolean = false)
+            val obs = ArrayList<Mv>()
+            var next = 0L; var rows = 12; var target = 0.5f; var steps = 0
+            while (steps++ < 3000) {
+                val things = obs.filter { it.yB < 0.95f }.map { SeenThing("c9", it.xL, it.xL + it.w, it.yB - 0.08f, it.yB) }
+                val o = RunnerObs(t, x, 0.08f, 0.72f, 0.82f, count, things, emptyList())
+                if (m != null) target = m.step(o).targetX else if (steps % 20 == 0) target = 0.1f + r.nextFloat() * 0.8f
+                t += 50; x += (target - x).coerceIn(-0.03f, 0.03f)
+                if (t >= next && rows > 0) { obs += Mv(0.1f + r.nextFloat() * 0.6f, 0.16f, 0.12f, (if (r.nextBoolean()) 1 else -1) * (0.2f + r.nextFloat() * 0.3f)); rows--; next = t + 1100 }
+                for (ob in obs) {
+                    val b = ob.yB; ob.yB += 0.016f
+                    ob.xL += ob.vx * 0.05f
+                    if (ob.xL < 0.05f || ob.xL + ob.w > 0.95f) ob.vx = -ob.vx
+                    if (!ob.done && b < 0.72f && ob.yB >= 0.72f) {
+                        ob.done = true
+                        if (minOf(ob.xL + ob.w, x + 0.06f) - maxOf(ob.xL, x - 0.06f) > 0f) count = (count * 0.6).toInt()
+                    }
+                }
+                obs.removeAll { it.yB > 1f }
+                if (rows == 0 && obs.isEmpty()) break
+            }
+            m?.endLevel(true); m?.resetLevel()
+            return count
+        }
+        val m = MarixRunner(Random(4))
+        val learned = (0 until 30).map { level(m, 7000 + it) }.takeLast(10)
+        val random = (0 until 10).map { level(null, 7020 + it) }
+        println("OBSTACOLE MOBILE: MARIX ${learned.average()} oameni la final, la întâmplare ${random.average()}")
+        assertTrue("ar trebui să ocolească obstacolele mobile mai bine decât la întâmplare", learned.average() > random.average() * 1.5)
+    }
 }

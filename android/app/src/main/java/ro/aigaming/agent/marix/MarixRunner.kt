@@ -502,6 +502,17 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     /** Efectul învățat al trecerii printr-un lucru (ln al schimbării numărului), pentru teste/explicații. */
     fun thingEffect(type: String, passSec: Double = 0.6): Double = typeIndex[type]?.let { perPass(it, passSec) } ?: 0.0
 
+    /** Viteza laterală a unui lucru (ecrane/s), din cadrul anterior: același tip, aproape, puțin mai jos. */
+    private fun lateralSpeed(o: RunnerObs, t: SeenThing): Double {
+        val p = prev ?: return 0.0
+        val dt = (o.time - p.time) / 1000.0
+        if (dt <= 0.01 || dt > 0.4) return 0.0
+        val m = p.things.filter { it.type == t.type && abs(it.cx - t.cx) < 0.08f && t.yB - it.yB in -0.01f..0.1f && abs((it.xR - it.xL) - (t.xR - t.xL)) < 0.06f }
+            .minByOrNull { abs(it.cx - t.cx) } ?: return 0.0
+        val v = (t.cx - m.cx) / dt
+        return if (abs(v) < 0.05) 0.0 else v.coerceIn(-1.0, 1.0)
+    }
+
     private fun choose(o: RunnerObs): RunnerPlan {
         val c = (stableCount ?: 10).toDouble().coerceAtLeast(1.0)
         val tau = horizons[hCur]
@@ -520,7 +531,13 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             val d = o.selfTop - t.yB
             if (d < -0.01f || d > 0.6f) continue
             val pass = ((t.yB - t.yT) + (o.selfBottom - o.selfTop)) / descent
-            items += Item(t.xL, t.xR, max(0f, d), effectOfThing(t.type, pass.coerceIn(0.1, 3.0)), thingName(t.type))
+            val eff = effectOfThing(t.type, pass.coerceIn(0.1, 3.0))
+            // lucrurile care se MIȘCĂ stânga-dreapta: unde vor fi când ajung la ele?
+            val vx = lateralSpeed(o, t)
+            val shift = (vx * (max(0f, d) / descent)).toFloat().coerceIn(-0.3f, 0.3f)
+            if (eff < 0) // pericol: îl evit și unde e acum, și unde va fi
+                items += Item(min(t.xL, t.xL + shift), max(t.xR, t.xR + shift), max(0f, d), eff, thingName(t.type) + if (abs(shift) > 0.03f) " (se mișcă)" else "")
+            else items += Item(t.xL + shift, t.xR + shift, max(0f, d), eff, thingName(t.type))
         }
 
         fun score(x: Float): Double {
