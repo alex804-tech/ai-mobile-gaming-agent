@@ -14,23 +14,29 @@ import kotlin.math.sqrt
 class MarixSelf {
     companion object {
         const val BUCKETS = 24              // nuanțe de câte 15°
+        const val BANDS = 3                 // benzi orizontale (sus / mijloc / jos) — ca porțile de sus să nu se amestece cu mine
+        const val FEATURES = BUCKETS * BANDS
+        val BAND_Y = floatArrayOf(0.28f, 0.52f, 0.76f, 0.97f)
         private const val DECAY = 0.985     // memoria statisticilor (se adaptează dacă jocul se schimbă)
-        private const val MIN_SAMPLES = 25
-        private const val MIN_CORR = 0.7
+        private const val MIN_SAMPLES = 15
+        private const val MIN_CORR = 0.65
     }
 
-    /** Ce vede: pentru fiecare nuanță, câți pixeli și centrul pe orizontală (0..1). */
+    /** Ce vede: pentru fiecare (nuanță, bandă) — index nuanță*BANDS+bandă — câți pixeli și centrul pe orizontală (0..1). */
     class HueStats(val count: IntArray, val cx: FloatArray, val total: Int)
 
     // statistici pe nuanță: medii mobile + covarianțe (deget, poziție)
-    private val n = DoubleArray(BUCKETS)
-    private val mf = DoubleArray(BUCKETS)
-    private val mc = DoubleArray(BUCKETS)
-    private val sff = DoubleArray(BUCKETS)
-    private val scc = DoubleArray(BUCKETS)
-    private val sfc = DoubleArray(BUCKETS)
+    private val n = DoubleArray(FEATURES)
+    private val mf = DoubleArray(FEATURES)
+    private val mc = DoubleArray(FEATURES)
+    private val sff = DoubleArray(FEATURES)
+    private val scc = DoubleArray(FEATURES)
+    private val sfc = DoubleArray(FEATURES)
 
     var buckets: Set<Int> = emptySet()
+        private set
+    /** Banda în care stau de obicei (0 sus, 1 mijloc, 2 jos). */
+    var band = 1
         private set
     var gain = 1.0
         private set
@@ -41,8 +47,8 @@ class MarixSelf {
     /** Un pas: unde e degetul (0..1, null dacă nu ține apăsat) și ce culori sunt jos. */
     fun observe(fingerX: Float?, s: HueStats) {
         if (fingerX == null || s.total <= 0) return
-        val minPx = maxOf(6, (s.total * 0.004f).toInt())
-        for (b in 0 until BUCKETS) {
+        val minPx = maxOf(6, (s.total * 0.003f).toInt())
+        for (b in 0 until FEATURES) {
             if (s.count[b] < minPx) continue
             val f = fingerX.toDouble()
             val c = s.cx[b].toDouble()
@@ -66,18 +72,20 @@ class MarixSelf {
     private fun recompute() {
         var best = -1
         var bestC = 0.0
-        for (b in 0 until BUCKETS) { val c = correlation(b); if (c > bestC) { bestC = c; best = b } }
+        for (f in 0 until FEATURES) { val c = correlation(f); if (c > bestC) { bestC = c; best = f } }
         if (best < 0 || bestC < MIN_CORR) {
             // dacă „eu” nu mai răspunde deloc (alt joc / alt aspect), uităm treptat
-            if (known && buckets.all { correlation(it) < 0.3 && n[it] > MIN_SAMPLES }) { buckets = emptySet(); confidence = 0.0 }
+            if (known && buckets.all { b -> correlation(b * BANDS + band) < 0.3 && n[b * BANDS + band] > MIN_SAMPLES }) { buckets = emptySet(); confidence = 0.0 }
             return
         }
-        // vecinii cu corelație apropiată fac parte tot din „eu” (o culoare se întinde pe 2 nuanțe)
+        val hue = best / BANDS
+        band = best % BANDS
+        // vecinii cu corelație apropiată (aceeași bandă) fac parte tot din „eu” (o culoare se întinde pe 2 nuanțe)
         val set = HashSet<Int>()
-        set += best
+        set += hue
         for (d in listOf(-1, 1)) {
-            val nb = (best + d + BUCKETS) % BUCKETS
-            if (correlation(nb) >= bestC * 0.75) set += nb
+            val nb = (hue + d + BUCKETS) % BUCKETS
+            if (correlation(nb * BANDS + band) >= bestC * 0.75) set += nb
         }
         buckets = set
         confidence = bestC
@@ -85,13 +93,13 @@ class MarixSelf {
     }
 
     fun describe(): String = if (!known) "încă nu știu ce controlez" else
-        "controlez culoarea ${buckets.sorted().joinToString("+") { hueName(it * 15 + 7) }} " +
+        "controlez culoarea ${buckets.sorted().joinToString("+") { hueName(it * 15 + 7) }} (banda ${listOf("de sus", "din mijloc", "de jos")[band]}) " +
             "(corelație ${"%.2f".format(confidence)}, mă mișc ×${"%.2f".format(gain)} față de deget)"
 
     fun export(): String = buildString {
         append("SELF1\n")
-        append(buckets.joinToString(",")).append('\t').append(gain).append('\t').append(confidence).append('\n')
-        for (b in 0 until BUCKETS) append("$b\t${n[b]}\t${mf[b]}\t${mc[b]}\t${sff[b]}\t${scc[b]}\t${sfc[b]}\n")
+        append(buckets.joinToString(",")).append('\t').append(gain).append('\t').append(confidence).append('\t').append(band).append('\n')
+        for (b in 0 until FEATURES) append("$b\t${n[b]}\t${mf[b]}\t${mc[b]}\t${sff[b]}\t${scc[b]}\t${sfc[b]}\n")
     }
 
     fun import(text: String) {
@@ -101,11 +109,12 @@ class MarixSelf {
         buckets = head[0].split(',').mapNotNull { it.toIntOrNull() }.toSet()
         gain = head.getOrNull(1)?.toDoubleOrNull() ?: 1.0
         confidence = head.getOrNull(2)?.toDoubleOrNull() ?: 0.0
+        band = head.getOrNull(3)?.toIntOrNull()?.coerceIn(0, BANDS - 1) ?: 1
         for (l in lines.drop(2)) {
             val p = l.split('\t')
             if (p.size < 7) continue
             val b = p[0].toIntOrNull() ?: continue
-            if (b !in 0 until BUCKETS) continue
+            if (b !in 0 until FEATURES) continue
             n[b] = p[1].toDouble(); mf[b] = p[2].toDouble(); mc[b] = p[3].toDouble()
             sff[b] = p[4].toDouble(); scc[b] = p[5].toDouble(); sfc[b] = p[6].toDouble()
         }

@@ -89,7 +89,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         // 1. corpul: ce controlez? (învață cât timp țin degetul apăsat)
         val stats = MarixVision.hueStats(frame.width, frame.height, hH, hS, hV, skip)
         self.observe(if (holding) fingerX / w else null, stats)
-        val me = if (self.known) MarixVision.findSelf(frame.width, frame.height, hH, hS, hV, self.buckets, lastSelf?.cx, skip) else null
+        val me = if (self.known) MarixVision.findSelf(frame.width, frame.height, hH, hS, hV, self.buckets, lastSelf?.cx, skip, self.band) else null
 
         // 2. un mesaj pe ecran (text mare în mijloc) = pauză din control: e un meniu / o alegere
         val full = lastFull?.takeIf { now - it.time < 1500 }
@@ -105,6 +105,14 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             eyes.reset()
             core.step(MarixObservation(now, 0L, emptySet(), emptyList(), gameplay = true))
             return control(frame, me, now, w, h, skip)
+        }
+        // țin degetul, nu știu încă ce controlez și nu e niciun mesaj: explorez corpul (până la 5 s, fără întreruperi)
+        if (holding && !self.known && !message && now - holdSince < 5000) {
+            mode = "corp"
+            val t = (now - holdSince) / 1000.0
+            fingerX = (w * (0.5 + 0.3 * sin(2 * PI * t / 1.3))).toFloat()
+            return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)),
+                "Mișc degetul ca să aflu ce controlez… (${self.describe()})", id, 0.5f, "explorez corpul")
         }
         // am pierdut controlul de puțin timp (animație, luptă): continui ce făceam
         if (holding && now - lastControl < 1500 && !message) {

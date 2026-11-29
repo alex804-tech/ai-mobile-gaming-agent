@@ -32,17 +32,18 @@ object MarixVision {
 
     /** Pentru MarixSelf: câți pixeli are fiecare nuanță (15°) în partea de jos și unde e centrul ei. */
     fun hueStats(w: Int, h: Int, hH: FloatArray, hS: FloatArray, hV: FloatArray, skip: FloatArray? = null): MarixSelf.HueStats {
-        val count = IntArray(MarixSelf.BUCKETS)
-        val sx = DoubleArray(MarixSelf.BUCKETS)
+        val count = IntArray(MarixSelf.FEATURES)
+        val sx = DoubleArray(MarixSelf.FEATURES)
         var total = 0
-        for (y in (h * 0.28f).toInt() until (h * 0.97f).toInt()) for (x in 0 until w) {
+        val by = MarixSelf.BAND_Y
+        for (band in 0 until MarixSelf.BANDS) for (y in (h * by[band]).toInt() until (h * by[band + 1]).toInt()) for (x in 0 until w) {
             val i = y * w + x
             if (!colored(i, hS, hV)) continue
             if (skip != null && x.toFloat() / w in skip[0]..skip[2] && y.toFloat() / h in skip[1]..skip[3]) continue
-            val b = (hH[i] / 15f).toInt().coerceIn(0, MarixSelf.BUCKETS - 1)
-            count[b]++; sx[b] += x.toDouble(); total++
+            val f = (hH[i] / 15f).toInt().coerceIn(0, MarixSelf.BUCKETS - 1) * MarixSelf.BANDS + band
+            count[f]++; sx[f] += x.toDouble(); total++
         }
-        val cx = FloatArray(MarixSelf.BUCKETS) { if (count[it] > 0) (sx[it] / count[it] / w).toFloat() else 0f }
+        val cx = FloatArray(MarixSelf.FEATURES) { if (count[it] > 0) (sx[it] / count[it] / w).toFloat() else 0f }
         return MarixSelf.HueStats(count, cx, total)
     }
 
@@ -50,10 +51,12 @@ object MarixVision {
 
     /** Găsește „eu” (pixelii culorilor pe care le controlez) — grupul cel mai mare, sau cel de lângă poziția anterioară. */
     fun findSelf(w: Int, h: Int, hH: FloatArray, hS: FloatArray, hV: FloatArray, buckets: Set<Int>,
-                 prevX: Float?, skip: FloatArray? = null): SelfBlob? {
+                 prevX: Float?, skip: FloatArray? = null, band: Int = 1): SelfBlob? {
         if (buckets.isEmpty()) return null
         val mask = BooleanArray(w * h)
-        val y0 = (h * 0.25f).toInt(); val y1 = (h * 0.97f).toInt()
+        // caut în banda mea, cu puțină toleranță
+        val y0 = (h * (MarixSelf.BAND_Y[band] - 0.08f)).toInt().coerceAtLeast(0)
+        val y1 = (h * (MarixSelf.BAND_Y[band + 1] + 0.08f)).toInt().coerceAtMost(h)
         for (y in y0 until y1) for (x in 0 until w) {
             val i = y * w + x
             if (!colored(i, hS, hV)) continue

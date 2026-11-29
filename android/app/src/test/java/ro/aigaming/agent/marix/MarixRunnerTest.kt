@@ -149,16 +149,19 @@ class MarixRunnerTest {
             val finger = (0.5 + 0.3 * sin(2 * PI * t / 1.3)).toFloat()
             selfC += 0.35f * (finger - selfC)                       // „eu” urmează degetul, cu întârziere
             gateC = (gateC + (rnd.nextFloat() - 0.5f) * 0.02f).coerceIn(0.1f, 0.9f)
-            val count = IntArray(MarixSelf.BUCKETS); val cx = FloatArray(MarixSelf.BUCKETS)
-            count[15] = 300; cx[15] = selfC + (rnd.nextFloat() - 0.5f) * 0.02f   // albastru (225°) = mulțimea
-            count[14] = 80; cx[14] = selfC + (rnd.nextFloat() - 0.5f) * 0.05f    // umbra ei
-            count[13] = 250; cx[13] = gateC                                       // porți turcoaz
-            count[18] = 400; cx[18] = 0.5f + (rnd.nextFloat() - 0.5f) * 0.01f   // fundal mov
+            val count = IntArray(MarixSelf.FEATURES); val cx = FloatArray(MarixSelf.FEATURES)
+            fun put(hue: Int, band: Int, c: Int, x: Float) { count[hue * MarixSelf.BANDS + band] = c; cx[hue * MarixSelf.BANDS + band] = x }
+            put(15, 1, 300, selfC + (rnd.nextFloat() - 0.5f) * 0.02f)   // albastru (225°), banda din mijloc = mulțimea
+            put(14, 1, 80, selfC + (rnd.nextFloat() - 0.5f) * 0.05f)    // umbra ei
+            put(15, 0, 200, gateC)                                       // porți de aceeași culoare, mai sus
+            put(13, 0, 250, gateC)                                       // porți turcoaz
+            put(18, 2, 400, 0.5f + (rnd.nextFloat() - 0.5f) * 0.01f)   // fundal mov
             s.observe(finger, MarixSelf.HueStats(count, cx, 2000))
         }
         println("CORP: ${s.describe()}")
         assertTrue("ar trebui să descopere că e albastru: ${s.buckets}", 15 in s.buckets)
         assertTrue("porțile nu sunt „eu”: ${s.buckets}", 13 !in s.buckets && 18 !in s.buckets)
+        assertEquals("stau în banda din mijloc", 1, s.band)
         assertTrue("câștig ~1: ${s.gain}", s.gain in 0.6..1.4)
         val copy = MarixSelf().apply { import(s.export()) }
         assertEquals(s.buckets, copy.buckets)
