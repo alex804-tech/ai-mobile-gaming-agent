@@ -141,3 +141,15 @@ Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în 
 - Reguli învățate pe telefon (1.3.3): „+” adună (40 treceri), „X” înmulțește (27), roz/albastru PERICOL,
   „CÂND BUILD → colțul stânga-sus” (săgeata înapoi), „LEVEL FAILED → atinge ecranul”.
 - Deschise: rampa/combinații, răsplata la final de nivel, temporizări false pe sclipirea butoanelor.
+- v1.3.5: identitatea ecranelor tolerantă la OCR (MAX/MAY/MAYY/AMAY creau ~20 de noduri „BUILD”):
+  fuzzyJaccard (cuvinte ≥3 litere la distanță de editare 1) + același titlu și imagine (vis ≥0,85) => +0,15;
+  așteptarea „numărătorii” cel mult 2,5 s de la ultima acțiune. Rezultat: iese de pe insulă, 9 partide/6 victorii în ~3 min.
+- v1.3.6: re-apucarea degetului — la marginea ecranului (≤6%/≥94%) cu eroare în aceeași direcție: Release, apoi Hold
+  la mijloc; regripOffset ține mișcarea continuă pentru MarixSelf.
+- v1.3.7: îndoiala în regresia lucrurilor: creșteri neașteptate ignorate; PIERDERI mari în contact luate cu greutate
+  limitată (Huber: pred − max(3·σ, 0,8)) — înainte erau aruncate și MARIX nu se mai putea răzgândi.
+  Test changesItsMindWhenSomethingBecomesDeadly (atingeri 8 → 3 după răzgândire). Nivelul 146 pe telefon.
+- PROBLEMĂ DESCHISĂ (următorul pas): pe telefon TOATE lucrurile ies „inofensiv” (gri 72 s, roșu 72 s, turcoaz 66 s de
+  contact). Bănuială: lucruri aproape mereu „în contact” (drum gri, panouri turcoaz, turnuri) se comportă ca un termen
+  constant și înghit pierderile; de adăugat un termen liber (intercept) în regresie și/sau contact doar pentru pete mici
+  care vin spre mine; poarta „+25: 160 → 130” acceptată greșit (eroare 0,35 < 0,4 — pragul ar trebui să țină cont de semnul schimbării).
