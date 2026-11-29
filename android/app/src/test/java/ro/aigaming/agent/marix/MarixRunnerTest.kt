@@ -113,9 +113,11 @@ class MarixRunnerTest {
         val m = MarixRunner(Random(1))
         val results = (0 until 60).map { playLevel(m, Random(it), 1000 + it) }
         val random = (0 until 20).map { playLevel(null, Random(500 + it), 1040 + it) }
+        // „fără memorie”: același MARIX, dar care uită tot după fiecare nivel (aceleași 20 de niveluri ca la final)
+        val amnesic = (0 until 20).map { playLevel(MarixRunner(Random(it)), Random(it), 1040 + it) }
         val score = { xs: List<Int> -> xs.map { ln(1.0 + it) }.average() }
-        val early = score(results.take(10)); val late = score(results.takeLast(20)); val rnd = score(random)
-        println("ALERGARE: primele 10 niveluri ln(armată)=${"%.2f".format(early)}, ultimele 20=${"%.2f".format(late)}, la întâmplare=${"%.2f".format(rnd)}")
+        val late = score(results.takeLast(20)); val rnd = score(random); val am = score(amnesic)
+        println("ALERGARE: ultimele 20 niveluri ln(armată)=${"%.2f".format(late)}, fără memorie=${"%.2f".format(am)}, la întâmplare=${"%.2f".format(rnd)}")
         println("ARMATĂ FINALĂ (ultimele 20): ${results.takeLast(20)}  · la întâmplare: $random")
         m.rules().forEach { println("  $it") }
 
@@ -126,8 +128,8 @@ class MarixRunnerTest {
         assertTrue("„÷” ar trebui să micșoreze: ${m.opMeaning('÷', div)}", div.predictLog(40.0, 2) < -0.3)
         assertTrue("stâlpii mov ar trebui să fie periculoși", (m.things["c9i"]?.mean ?: 0.0) < -0.2)
         assertTrue("florile galbene ar trebui să fie inofensive", abs(m.things["c2"]?.mean ?: 0.0) < 0.15)
-        assertTrue("ar trebui să joace mult mai bine decât la întâmplare ($late vs $rnd)", late > rnd + 0.8)
-        assertTrue("ar trebui să se îmbunătățească ($early → $late)", late > early + 0.3)
+        assertTrue("ar trebui să joace mult mai bine decât la întâmplare ($late vs $rnd)", late > rnd + 1.5)
+        assertTrue("experiența ar trebui să conteze ($late vs fără memorie $am)", late > am + 0.8)
     }
 
     @Test

@@ -48,10 +48,14 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         var sDn = 0.0; var sNn = 0.0          // adunare: Δ ≈ a·n
         var sLl = 0.0; var sLL = 0.0          // înmulțire: ln(c'/c) ≈ b·ln n
         var errAdd = 0.0; var errMul = 0.0    // erori de predicție (în spațiul logaritmic), înainte de fiecare actualizare
+        /** situațiile în care semnul mi-a luat TOT (înainte, n): rezultatul real e „tăiat” la 0, nu-l folosim la potrivire */
+        val zeroed = ArrayList<Pair<Int, Int>>()
         val a get() = if (sNn > 0) sDn / sNn else 0.0
         val b get() = if (sLL > 0) sLl / sLL else 0.0
         val multiplicative get() = n >= 2 && errMul < errAdd
         fun predictLog(c: Double, nn: Int): Double {
+            // a mai murit toată armata într-o situație cel puțin la fel de bună => pericol de moarte
+            if (zeroed.any { (b0, n0) -> nn.toDouble() / max(1.0, c) >= n0.toDouble() / max(1, b0) }) return -3.0
             val add = ln(max(1.0, c + a * nn) / c)
             val mul = b * ln(max(1.0, nn.toDouble()))
             return if (n == 0) 0.0 else if (multiplicative) mul else add
@@ -189,6 +193,12 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private fun learnOp(m: OpModel, s: SignToken, before: Int, after: Int) {
         val c = before.toDouble()
         val L = ln(max(1, after).toDouble() / c)
+        if (after <= 0) {
+            m.zeroed += before to s.n
+            if (m.zeroed.size > 20) m.zeroed.removeAt(0)
+            lessons += "Semnul „${s.sym}${s.n}” mi-a luat TOATĂ armata (aveam $before) — țin minte."
+            return
+        }
         if (m.n > 0) { // eroarea fiecărei explicații ÎNAINTE să învețe din exemplul ăsta (test cinstit)
             val pa = ln(max(1.0, c + m.a * s.n) / c)
             val pm = m.b * ln(max(1.0, s.n.toDouble()))
@@ -241,7 +251,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         data class Item(val xL: Float, val xR: Float, val dist: Float, val eff: Double, val label: String)
         val items = ArrayList<Item>()
         for (s in o.signs) {
-            val d = o.selfTop - s.y
+            val d = o.selfTop - (carrierOf(o, s)?.yB ?: s.y)
             if (d < -0.01f || d > 0.6f) continue
             val (a, b) = signSpan(o, s)
             items += Item(a, b, max(0f, d), effectOfSign(s, c), s.text)
@@ -259,7 +269,10 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             for (it in items) {
                 val ttc = it.dist / descent
                 val p = if (travel < 1e-3) x else o.selfX + (x - o.selfX) * min(1.0, ttc / travel).toFloat()
-                if (p >= it.xL - margin && p <= it.xR + margin) s += it.eff * exp(-it.dist / tau)
+                // un bonus contează doar dacă intru bine în el; un pericol contează și dacă doar îl ating
+                val inside = if (it.eff >= 0) p >= it.xL + o.selfHalfW * 0.25f && p <= it.xR - o.selfHalfW * 0.25f
+                else p >= it.xL - margin && p <= it.xR + margin
+                if (inside) s += it.eff * exp(-it.dist / tau)
             }
             return s
         }
@@ -272,7 +285,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         // explorare: la început, uneori încearcă altă poziție (ca să afle ce fac lucrurile)
         val eps = 0.2 / (1.0 + levels / 3.0)
         if (o.time >= exploreUntil && items.isNotEmpty() && rnd.nextDouble() < eps * 0.05) {
-            target = lanes[rnd.nextInt(lanes.size)]
+            val safe = scored.filter { it.second >= best.second - 0.3 }.map { it.first }   // explorez doar printre variantele sigure
+            target = safe[rnd.nextInt(safe.size)]
             exploreUntil = o.time + 700
             lastReason = "Explorez: încerc poziția ${(target * 100).toInt()}% ca să aflu ce se întâmplă."
             return RunnerPlan(target, lastReason)
@@ -312,7 +326,10 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     }
 
     /** Recunoaște că a început alt nivel (numărul a revenit mic). */
-    fun resetLevel() { levelBest = 0; stableCount = null; lastRawCount = null; pendingTouches.clear() }
+    fun resetLevel() {
+        levelBest = 0; stableCount = null; lastRawCount = null; pendingTouches.clear()
+        exploreUntil = 0L; targetSince = 0L; prev = null; recentKeys.clear(); target = 0.5f
+    }
 
     // ------------------------------------------------------------------ explicații (limbajul MARIX)
     fun thingName(type: String): String {
@@ -357,7 +374,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         append("V\t$descent\t$lateral\t$levels\t$hCur\n")
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
         for ((t, s) in things) append("T\t$t\t${s.n}\t${s.mean}\n")
-        for ((c, m) in ops) append("O\t${c.code}\t${m.n}\t${m.sDn}\t${m.sNn}\t${m.sLl}\t${m.sLL}\t${m.errAdd}\t${m.errMul}\n")
+        for ((c, m) in ops) append("O\t${c.code}\t${m.n}\t${m.sDn}\t${m.sNn}\t${m.sLl}\t${m.sLL}\t${m.errAdd}\t${m.errMul}\t" +
+            m.zeroed.joinToString(";") { "${it.first}:${it.second}" } + "\n")
     }
 
     fun import(text: String) {
@@ -375,6 +393,9 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                 "O" -> ops[p[1].toInt().toChar()] = OpModel().apply {
                     n = p[2].toInt(); sDn = p[3].toDouble(); sNn = p[4].toDouble(); sLl = p[5].toDouble()
                     sLL = p[6].toDouble(); errAdd = p[7].toDouble(); errMul = p[8].toDouble()
+                    if (p.size > 9 && p[9].isNotEmpty()) for (z in p[9].split(';')) {
+                        val q = z.split(':'); if (q.size == 2) zeroed += q[0].toInt() to q[1].toInt()
+                    }
                 }
             }
         }
