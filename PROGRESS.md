@@ -107,3 +107,18 @@ Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în 
 - v0.9.3: detector „nu se întâmplă nimic” — dacă în modul control scena nu se mișcă (Vision.diff<0,04) 2,5 s,
   controlul e blocat 6 s și MarixCore încearcă să apese (bug: pe BOSS DEFEATED diamantul turcoaz era luat drept „eu”).
   Utilizatorul îl lasă pornit singur pe telefon (AUTO PLAY), poate șterge datele jocului (nivelul 1) — test de memorie.
+
+## 2026-11-29 seara — v1.0.0 → v1.1.4: Biblioteca MARIX + „eu” mai sigur
+- Biblioteca: assets/books/general.txt + count_masters.txt (format text: CARTE, TIP, PACHET, CUVINTE, DESCRIERE,
+  SEMN x = înmulțește, BUTON BUN/RĂU, PRUDENT, PIERDEREA DOARE 1.5, FEREASTRĂ, EU: număr deasupra). MarixBook.kt.
+  Efecte: ipoteza semnului din carte (+0,3 avantaj, pornire fără exemple), butoane ±, colț fereastră +0,3,
+  lucruri necunoscute = prudență (-0,15 până la ~2 s de contact), pierderile ×lossAversion la plan.
+  Test: primele niveluri cu carte 3,51 vs fără 2,68.
+- Cauza „nu învață obstacolele”: „eu” greșit / numărul necitit => totul „inofensiv”. Reparat:
+  test de sănătate (fără număr 15 s în control => self.forget), schimbarea corpului doar după 150 cadre absent,
+  „eu din carte” (cea mai de jos mulțime cu număr în bulă colorată deasupra, de 2 ori la rând, în joc, confirmat de
+  corelație), numărul chiar deasupra mea e al meu indiferent de culoarea bulei (skinul s-a schimbat în verde!),
+  findSelf caută de la 0,3h în jos (nu doar banda). Rezultat: 32 citiri de număr/min (înainte 2), porți corecte.
+- Reset RUN9/SELF7 (date învățate „orbește”). v1.1.4 instalat și lăsat pornit (AUTO PLAY) prin 061_install.
+- De urmărit: roșu încă „inofensiv” (țepi roșii + dușmani roșii) — ar trebui să apară ca pericol cu citirile bune;
+  rampa / combinații (rampă→țepi) și răsplata de la finalul nivelului (învățare pe tot nivelul) — nefăcute.
