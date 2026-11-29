@@ -98,6 +98,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     private var lastSelf: MarixVision.SelfBlob? = null
     private var lastControl = 0L
     private var lastControlStart = 0L
+    private var lastCountSeen = 0L
     private var lastAct = 0L
     private var lastBodyTry = 0L
     // „dacă nu se întâmplă nimic, încearcă altceva”: scena stă pe loc => nu e joc de condus, e un ecran de apăsat
@@ -203,6 +204,12 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
                 val d = abs(x - me.cx) + abs(y - me.yT)
                 if (d < bestD) { bestD = d; count = t.toIntOrNull() }
             }
+        }
+        // test de sănătate: dacă nu-mi văd numărul de mult timp cât conduc, probabil nu sunt cine cred că sunt
+        if (count != null || lastCountSeen == 0L) lastCountSeen = now
+        if (now - lastCountSeen > 15000 && now - lastControlStart > 15000) {
+            self.forget(); lastSelf = null; lastCountSeen = 0L; holding = false; lastBodyTry = 0L
+            return Decision(listOf(Action.Release), "Nu-mi văd numărul de 15 s — poate nu sunt cine credeam. Mă redescopăr.", id, 0.5f, "explorez corpul")
         }
         val p = runner.step(RunnerObs(now, me.cx, (me.xR - me.xL) / 2f, me.yT, me.yB, count, things, signs))
         plan = p.reason

@@ -96,7 +96,7 @@ class MarixSelf {
         if (cameraPan()) return
         // odată ce știu cine sunt, mă „mut” în altă culoare/bandă DOAR dacă culoarea mea a dispărut de pe ecran
         // (altfel un dușman care apare și dispare ar putea părea că „mă urmează” din întâmplare)
-        if (known && (best / BANDS !in buckets || best % BANDS != band) && (absentFrames < 30 || bestC < 0.75)) return
+        if (known && (best / BANDS !in buckets || best % BANDS != band) && (absentFrames < 150 || bestC < 0.75)) return
         val hue = best / BANDS
         band = best % BANDS
         // vecinii cu corelație apropiată (aceeași bandă) fac parte tot din „eu” (o culoare se întinde pe 2 nuanțe)
@@ -111,6 +111,12 @@ class MarixSelf {
         gain = (sfc[best] / sff[best]).coerceIn(0.2, 4.0)
     }
 
+    /** Uit cine sunt (de ex. nu-mi mai văd numărul): o iau de la capăt, cu statistici curate. */
+    fun forget() {
+        buckets = emptySet(); confidence = 0.0; gain = 1.0; absentFrames = 0
+        for (f in 0 until FEATURES) { n[f] = 0.0; mf[f] = 0.0; mc[f] = 0.0; sff[f] = 0.0; scc[f] = 0.0; sfc[f] = 0.0 }
+    }
+
     /** Pentru depanare: cele mai bune 3 (culoare, bandă) după corelație. */
     fun debugTop(): String = (0 until FEATURES).filter { n[it] > 3 }.sortedByDescending { correlation(it) }.take(3)
         .joinToString(" ") { "${hueName(it / BANDS * 15 + 7)}/b${it % BANDS}:r=${"%.2f".format(correlation(it))},n=${n[it].toInt()}" }
@@ -120,14 +126,14 @@ class MarixSelf {
             "(corelație ${"%.2f".format(confidence)}, mă mișc ×${"%.2f".format(gain)} față de deget)"
 
     fun export(): String = buildString {
-        append("SELF6\n")
+        append("SELF7\n")
         append(buckets.joinToString(",")).append('\t').append(gain).append('\t').append(confidence).append('\t').append(band).append('\n')
         for (b in 0 until FEATURES) append("$b\t${n[b]}\t${mf[b]}\t${mc[b]}\t${sff[b]}\t${scc[b]}\t${sfc[b]}\n")
     }
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "SELF6") return
+        if (lines.firstOrNull() != "SELF7") return
         val head = lines[1].split('\t')
         buckets = head[0].split(',').mapNotNull { it.toIntOrNull() }.toSet()
         gain = head.getOrNull(1)?.toDoubleOrNull() ?: 1.0

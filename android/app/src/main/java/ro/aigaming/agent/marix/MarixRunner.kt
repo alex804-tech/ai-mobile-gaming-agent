@@ -610,7 +610,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ memorie
     fun export(): String = buildString {
-        append("RUN8\n")
+        append("RUN9\n")
         append("V\t$descent\t$lateral\t$levels\t$hCur\n")
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
         for ((t, i) in typeIndex) append("Y\t$t\t$i\t${expTotal[i]}\n")
@@ -621,7 +621,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "RUN8") return
+        if (lines.firstOrNull() != "RUN9") return
         for (l in lines.drop(1)) {
             val p = l.split('\t')
             when (p[0]) {
