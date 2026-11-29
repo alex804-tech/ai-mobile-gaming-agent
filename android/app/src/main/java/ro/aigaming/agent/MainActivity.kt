@@ -380,8 +380,7 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.tvVault).text = "Tot ce învață MARIX se salvează pe telefon și, la fiecare 3 minute și la oprire, " +
             "și în Download/MARIX/${KnowledgeVault.FILE_NAME} — rămâne acolo chiar dacă ștergi aplicația. " +
             "După reinstalare apasă „Încarcă din fișier” și MARIX își amintește tot." +
-            (if (KnowledgeVault.lastAutoBackup.isNotBlank()) "
-Ultima copie automată: ${KnowledgeVault.lastAutoBackup}" else "")
+            (if (KnowledgeVault.lastAutoBackup.isNotBlank()) "\nUltima copie automată: ${KnowledgeVault.lastAutoBackup}" else "")
 
         // AUTO-ÎMBUNĂTĂȚIRE
         val pend = FlightRecorder.pending(this)
