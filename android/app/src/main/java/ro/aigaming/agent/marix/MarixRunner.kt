@@ -334,7 +334,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         // ÎNDOIALĂ: o observație mult în afara a ce prezic de obicei (citire greșită, cauză nevăzută) nu mă învață nimic
         val pred = nz.sumOf { wts[it] * x[it] }
         val resid = L - pred
-        if (expTotal.sum() > 20 && resid * resid > 9 * residVar) { doubts++; return null }
+        if (expTotal.sum() > 20 && resid * resid > max(9 * residVar, 0.64)) { doubts++; return null }
         residVar += 0.02 * (resid * resid - residVar)
         for (i in 0 until NF) { B[i] *= 0.998; for (j in 0 until NF) A[i][j] *= 0.998 }
         for (i in nz) { B[i] += x[i] * L; for (j in nz) A[i][j] += x[i] * x[j] }
