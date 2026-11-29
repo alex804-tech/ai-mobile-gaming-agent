@@ -55,8 +55,9 @@ object MarixVision {
         if (buckets.isEmpty()) return null
         val mask = BooleanArray(w * h)
         // caut în banda mea, cu puțină toleranță
-        val y0 = (h * (MarixSelf.BAND_Y[band] - 0.08f)).toInt().coerceAtLeast(0)
-        val y1 = (h * (MarixSelf.BAND_Y[band + 1] + 0.08f)).toInt().coerceAtMost(h)
+        // caut de la banda mea în jos (mulțimea poate urca/coborî pe ecran de la un nivel la altul)
+        val y0 = (h * minOf(MarixSelf.BAND_Y[band] - 0.08f, 0.3f)).toInt().coerceAtLeast(0)
+        val y1 = (h * 0.97f).toInt().coerceAtMost(h)
         for (y in y0 until y1) for (x in 0 until w) {
             val i = y * w + x
             if (!colored(i, hS, hV)) continue
