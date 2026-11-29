@@ -380,7 +380,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private fun onCountChange(c0: Int, c1: Int, t: Long) {
         if (c0 <= 0) return
         val cands = seenSigns.values.filter {
-            !it.used && t - it.lastT <= 1500 && it.lastY >= selfTopNow - 0.15f && it.lastY - it.firstY >= 0.05f
+            // doar porțile ajunse chiar la mine (nu rândul următor, care încă vine)
+            !it.used && t - it.lastT <= 900 && it.lastY >= selfTopNow - 0.08f && it.lastY - it.firstY >= 0.05f
         }
         if (cands.isEmpty()) return
         val newest = cands.maxOf { it.lastT }
