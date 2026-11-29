@@ -94,8 +94,10 @@ object MarixVision {
             val i = y * w + x
             if (!colored(i, hS, hV)) continue
             if (skip != null && x.toFloat() / w in skip[0]..skip[2] && y.toFloat() / h in skip[1]..skip[3]) continue
-            if ((hH[i] / 15f).toInt().coerceIn(0, MarixSelf.BUCKETS - 1) in selfBuckets) continue
-            label[i] = (hH[i] / 30f).toInt().coerceIn(0, 11)
+            val lab = (hH[i] / 30f).toInt().coerceIn(0, 11)
+            // culorile care seamănă cu mine (aceeași nuanță largă) sunt bucăți din mine, nu lucruri
+            if (lab * 2 in selfBuckets || lab * 2 + 1 in selfBuckets) continue
+            label[i] = lab
         }
         val regionArea = (y1 - y0) * w
         val seen = BooleanArray(w * h)

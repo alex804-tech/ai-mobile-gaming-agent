@@ -167,7 +167,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             fingerX = w * 0.5f; fingerY = h * 0.6f
             return Decision(listOf(Action.Hold(fingerX, fingerY)), p.reason, id, 0.7f, "control", event = if (p.hit) "hit" else "")
         }
-        val dx = ((p.targetX - me.cx) / self.gain.toFloat() * 0.6f * w).coerceIn(-w * 0.12f, w * 0.12f)
+        val dx = ((p.targetX - me.cx) / self.gain.toFloat().coerceIn(0.6f, 2f) * 0.6f * w).coerceIn(-w * 0.12f, w * 0.12f)
         val nx = fingerX + dx
         val reason = (if (p.hit) "AU: ${p.hitText}! " else "") + p.reason
         val ev = if (p.hit) "hit" else ""
