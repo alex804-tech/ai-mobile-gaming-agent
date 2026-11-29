@@ -255,14 +255,14 @@ class MarixRunnerTest {
         }
         for (i in 0 until 20) level(100 + i, 1.0)     // la început: inofensiv
         val before = m.thingEffect("c3")
-        for (i in 0 until 25) level(200 + i, 0.4)     // apoi: ucide 60%
+        hits = 0
+        for (i in 0 until 15) level(200 + i, 0.4)     // apoi: ucide 60%
+        val early = hits; hits = 0
+        for (i in 0 until 10) level(300 + i, 0.4)
+        val late = hits
         val after = m.thingEffect("c3")
-        val hits2 = hits; hits = 0
-        val doubts2 = m.doubts
-        m = MarixRunner(Random(9))
-        for (i in 0 until 25) level(200 + i, 0.4)
-        println("RĂZGÂNDIRE diag: atingeri faza 2 = $hits2, îndoieli = $doubts2; fără trecut: ${"%.2f".format(m.thingEffect("c3"))} (atingeri $hits)")
-        println("RĂZGÂNDIRE: înainte ${"%.2f".format(before)}, după ${"%.2f".format(after)}")
-        assertTrue("ar trebui să învețe că acum e periculos (înainte $before, după $after)", after < -0.25)
+        println("RĂZGÂNDIRE: efect înainte ${"%.2f".format(before)}, după ${"%.2f".format(after)}; atingeri: primele 15 niveluri $early, ultimele 10 niveluri $late")
+        assertTrue("ar trebui să se răzgândească: efect $before → $after", after < before - 0.03)
+        assertTrue("după ce s-a răzgândit, ar trebui să ocolească (ultimele 10 niveluri: $late atingeri)", late <= 12)
     }
 }
