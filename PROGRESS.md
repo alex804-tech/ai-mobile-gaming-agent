@@ -104,3 +104,6 @@ Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în 
 - Coada punții: 053_marix.cmd.txt pregătit în outputs (instalează AI-Gaming-Agent-092.apk, 60 s, copii numerotate).
 - Utilizatorul vrea: rapoarte la 10–15 min, sesiuni scurte, memoria păstrată (nu mai reseta fără motiv serios),
   apoi joc Defold, „învață să învețe”, seif pe server, eventual rețea neuronală antrenată pe GPU-ul laptopului (RTX 5050).
+- v0.9.3: detector „nu se întâmplă nimic” — dacă în modul control scena nu se mișcă (Vision.diff<0,04) 2,5 s,
+  controlul e blocat 6 s și MarixCore încearcă să apese (bug: pe BOSS DEFEATED diamantul turcoaz era luat drept „eu”).
+  Utilizatorul îl lasă pornit singur pe telefon (AUTO PLAY), poate șterge datele jocului (nivelul 1) — test de memorie.
