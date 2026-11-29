@@ -113,14 +113,14 @@ class MarixSelf {
             "(corelație ${"%.2f".format(confidence)}, mă mișc ×${"%.2f".format(gain)} față de deget)"
 
     fun export(): String = buildString {
-        append("SELF4\n")
+        append("SELF5\n")
         append(buckets.joinToString(",")).append('\t').append(gain).append('\t').append(confidence).append('\t').append(band).append('\n')
         for (b in 0 until FEATURES) append("$b\t${n[b]}\t${mf[b]}\t${mc[b]}\t${sff[b]}\t${scc[b]}\t${sfc[b]}\n")
     }
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "SELF4") return
+        if (lines.firstOrNull() != "SELF5") return
         val head = lines[1].split('\t')
         buckets = head[0].split(',').mapNotNull { it.toIntOrNull() }.toSet()
         gain = head.getOrNull(1)?.toDoubleOrNull() ?: 1.0

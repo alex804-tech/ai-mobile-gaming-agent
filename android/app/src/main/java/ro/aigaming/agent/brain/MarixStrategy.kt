@@ -92,17 +92,17 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         maybeStartOcr(frame, now)
         if (now - lastSaved > 15000) { saveAll(); lastSaved = now }
 
-        // 1. corpul: ce controlez? (învață cât timp țin degetul apăsat)
-        val stats = MarixVision.hueStats(frame.width, frame.height, hH, hS, hV, skip)
-        self.observe(if (holding) fingerX / w else null, stats)
-        val me = if (self.known) MarixVision.findSelf(frame.width, frame.height, hH, hS, hV, self.buckets, lastSelf?.cx, skip, self.band) else null
-
         // 2. un mesaj pe ecran (text mare în mijloc) = pauză din control: e un meniu / o alegere
         val full = lastFull?.takeIf { now - it.time < 1500 }
         val message = full != null && full.words.any { l ->
             l.isLine && l.text.count { it.isLetter() } >= 3 && MarixVision.parseSign(l.text) == null &&
                 l.box.exactCenterY() in h * 0.15f..h * 0.92f && l.box.height() >= h * 0.018f && !inOverlay(l.box)
         }
+
+        // 1. corpul: ce controlez? (învață cât timp țin degetul apăsat și NU e un meniu/mesaj — acolo degetul mută camera)
+        val stats = MarixVision.hueStats(frame.width, frame.height, hH, hS, hV, skip)
+        self.observe(if (holding && !message) fingerX / w else null, stats)
+        val me = if (self.known) MarixVision.findSelf(frame.width, frame.height, hH, hS, hV, self.buckets, lastSelf?.cx, skip, self.band) else null
 
         // 3. control continuu (alergare, condus)
         if (me != null && !message) {
@@ -137,6 +137,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         }
 
         // 4. meniuri / ecrane → MarixCore
+        menuMessage = message
         return menu(frame, full, now, w, h)
     }
 
@@ -186,11 +187,13 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     }
 
     // ------------------------------------------------------------------ meniuri
+    private var menuMessage = false
+
     private fun menu(frame: Frame, full: Reading?, now: Long, w: Float, h: Float): Decision {
         mode = "meniu"
         // nu știu încă ce controlez și țin degetul apăsat: mișc degetul ca să aflu („bâlbâială motorie”)
         fun babbleOr(d: Decision): Decision {
-            if (!holding || self.known) return d
+            if (!holding || self.known || menuMessage) return d
             val t = (now - holdSince) / 1000.0
             fingerX = (w * (0.5 + 0.2 * sin(2 * PI * t / 1.3))).toFloat()
             return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)),
