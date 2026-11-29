@@ -111,6 +111,11 @@ class MarixSelf {
         gain = (sfc[best] / sff[best]).coerceIn(0.2, 4.0)
     }
 
+    /** Știu cine sunt dintr-o dovadă directă (cartea: „eu am numărul meu deasupra”). */
+    fun adopt(b: Set<Int>, bandIdx: Int, conf: Double) {
+        buckets = b; band = bandIdx.coerceIn(0, BANDS - 1); confidence = conf; absentFrames = 0
+    }
+
     /** Uit cine sunt (de ex. nu-mi mai văd numărul): o iau de la capăt, cu statistici curate. */
     fun forget() {
         buckets = emptySet(); confidence = 0.0; gain = 1.0; absentFrames = 0

@@ -27,6 +27,8 @@ class MarixBook(
     val prudent: Boolean,
     val lossAversion: Double,
     val windowCornerCloses: Boolean,
+    /** „eu” = cel de jos, cu numărul meu într-o bulă de culoarea mea deasupra */
+    val selfHasNumber: Boolean = false,
 ) {
     fun matches(pkg: String, gameName: String): Boolean {
         val g = gameName.uppercase()
@@ -38,7 +40,7 @@ class MarixBook(
             var name = ""; var type = ""
             val pk = HashSet<String>(); val kw = HashSet<String>(); val desc = ArrayList<String>()
             val signs = HashMap<Char, Int>(); val good = HashSet<String>(); val bad = HashSet<String>()
-            var prudent = false; var loss = 1.0; var corner = false
+            var prudent = false; var loss = 1.0; var corner = false; var selfNum = false
             for (raw in text.lines()) {
                 val l = raw.trim()
                 if (l.isEmpty() || l.startsWith("#")) continue
@@ -55,6 +57,7 @@ class MarixBook(
                     head == "BUTON BUN" -> good += list()
                     head == "BUTON RĂU" || head == "BUTON RAU" -> bad += list()
                     head == "PRUDENT" -> prudent = true
+                    head == "EU" -> selfNum = body.lowercase().contains("număr") || body.lowercase().contains("numar")
                     head == "PIERDEREA DOARE" -> loss = body.replace(',', '.').toDoubleOrNull()?.coerceIn(1.0, 3.0) ?: 1.5
                     head == "FEREASTRĂ" || head == "FEREASTRA" -> corner = body.lowercase().contains("închide") || body.lowercase().contains("inchide")
                     l.uppercase().startsWith("SEMN ") && l.contains('=') -> {
@@ -71,7 +74,7 @@ class MarixBook(
                     }
                 }
             }
-            return MarixBook(name, type, pk, kw, desc, signs, good, bad, prudent, loss, corner)
+            return MarixBook(name, type, pk, kw, desc, signs, good, bad, prudent, loss, corner, selfNum)
         }
 
         /** Combină cartea generală cu cartea jocului (cea a jocului are prioritate). */
@@ -82,7 +85,7 @@ class MarixBook(
                 general.signs + game.signs, general.goodButtons + game.goodButtons,
                 (general.badButtons + game.badButtons) - game.goodButtons,
                 game.prudent || general.prudent, maxOf(game.lossAversion, general.lossAversion),
-                game.windowCornerCloses || general.windowCornerCloses)
+                game.windowCornerCloses || general.windowCornerCloses, game.selfHasNumber || general.selfHasNumber)
         }
     }
 }

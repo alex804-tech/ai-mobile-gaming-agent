@@ -99,6 +99,60 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     private var lastControl = 0L
     private var lastControlStart = 0L
     private var lastCountSeen = 0L
+    private var lastNumberSelf = 0L
+
+    /**
+     * „Eu” după carte: cifre (doar cifre) în partea de jos a ecranului, într-o bulă colorată, cu o mulțime de aceeași
+     * culoare chiar sub ea. Dintre toate, cea mai de jos (dușmanii vin din față, deci sunt mai sus).
+     */
+    private fun selfByNumber(f: Frame, w: Float, h: Float): Pair<Set<Int>, Int>? {
+        val r = lastAny?.takeIf { SystemClock.uptimeMillis() - it.time < 800 } ?: return null
+        var best: Pair<Set<Int>, Int>? = null
+        var bestY = -1f
+        for (wd in r.words) {
+            if (wd.isLine || inOverlay(wd.box)) continue
+            val t = wd.text.trim()
+            if (t.isEmpty() || t.length > 5 || !t.all { it.isDigit() }) continue
+            val cy = wd.box.exactCenterY() / h
+            if (cy < 0.3f || cy > 0.92f) continue
+            // culoarea dominantă a mulțimii de sub număr
+            val hist = IntArray(MarixSelf.BUCKETS)
+            val x0 = ((wd.box.exactCenterX() - w * 0.1f) / f.scaleX).toInt().coerceIn(0, f.width - 1)
+            val x1 = ((wd.box.exactCenterX() + w * 0.1f) / f.scaleX).toInt().coerceIn(0, f.width - 1)
+            val y0 = (wd.box.bottom / f.scaleY).toInt().coerceIn(0, f.height - 1)
+            val y1 = ((wd.box.bottom + h * 0.14f) / f.scaleY).toInt().coerceIn(0, f.height - 1)
+            var tot = 0
+            for (y in y0..y1) for (x in x0..x1) {
+                val i = y * f.width + x
+                if (hS[i] < 0.35f || hV[i] < 0.35f) continue
+                hist[(hH[i] / 15f).toInt().coerceIn(0, MarixSelf.BUCKETS - 1)]++; tot++
+            }
+            if (tot < 25) continue
+            val top = hist.indices.maxByOrNull { hist[it] }!!
+            if (hist[top] < tot * 0.35f) continue
+            // bula numărului trebuie să aibă aceeași culoare (±2 nuanțe)
+            val bub = IntArray(MarixSelf.BUCKETS)
+            for ((sx, sy) in listOf(wd.box.left - 6 to wd.box.centerY(), wd.box.right + 6 to wd.box.centerY(),
+                    wd.box.centerX() to wd.box.top - 4, wd.box.centerX() to wd.box.bottom + 4)) {
+                val x = (sx / f.scaleX).toInt(); val y = (sy / f.scaleY).toInt()
+                if (x !in 0 until f.width || y !in 0 until f.height) continue
+                val i = y * f.width + x
+                if (hS[i] >= 0.3f) bub[(hH[i] / 15f).toInt().coerceIn(0, MarixSelf.BUCKETS - 1)]++
+            }
+            val bubTop = bub.indices.maxByOrNull { bub[it] }!!
+            val dist = minOf(abs(bubTop - top), MarixSelf.BUCKETS - abs(bubTop - top))
+            if (bub[bubTop] < 2 || dist > 2) continue
+            if (cy > bestY) {
+                bestY = cy
+                val set = HashSet<Int>(); set += top
+                for (d in listOf(-1, 1)) { val nb = (top + d + MarixSelf.BUCKETS) % MarixSelf.BUCKETS; if (hist[nb] >= hist[top] * 0.3f) set += nb }
+                val crowdY = (wd.box.bottom / h) + 0.07f
+                val band = MarixSelf.BAND_Y.indexOfLast { crowdY >= it }.coerceIn(0, MarixSelf.BANDS - 1)
+                best = set to band
+            }
+        }
+        return best
+    }
     private var lastAct = 0L
     private var lastBodyTry = 0L
     // „dacă nu se întâmplă nimic, încearcă altceva”: scena stă pe loc => nu e joc de condus, e un ecran de apăsat
@@ -132,6 +186,17 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         // 1. corpul: ce controlez? (învață cât timp țin degetul apăsat și NU e un meniu/mesaj — acolo degetul mută camera)
         val stats = MarixVision.hueStats(frame.width, frame.height, hH, hS, hV, skip)
         self.observe(if (holding && !message) fingerX / w else null, stats)
+        // cartea spune că „eu” am un număr deasupra: mă găsesc direct (mai sigur decât doar după mișcare)
+        if (book?.selfHasNumber == true && now - lastNumberSelf > 1500) {
+            lastNumberSelf = now
+            selfByNumber(frame, w, h)?.let { (bk, band) ->
+                if (!self.known || bk.none { it in self.buckets } || band != self.band) {
+                    self.adopt(bk, band, 0.8)
+                    lastSelf = null
+                    android.util.Log.i("AIAgent", "RUN EU (din carte): culoarea ${bk.sorted().joinToString("+") { ro.aigaming.agent.marix.hueName(it * 15 + 7) }}, banda $band")
+                }
+            }
+        }
         val me = if (self.known) MarixVision.findSelf(frame.width, frame.height, hH, hS, hV, self.buckets, lastSelf?.cx, skip, self.band) else null
 
         // scena se mișcă? (drumul curge când alerg; un ecran de final/meniu stă pe loc)

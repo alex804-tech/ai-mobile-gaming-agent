@@ -17,6 +17,7 @@ DESCRIERE: acul e pe cel mai mare multiplicator, apoi NEXT LEVEL. Uneori o insul
 DESCRIERE: săgeata din colț. La pierdere: LEVEL FAILED → TRY AGAIN.
 
 SCOP: numărul meu cât mai mare la final
+EU: mulțimea cea mai de jos, cu un număr (doar cifre) într-o bulă de aceeași culoare deasupra ei
 PRUDENT: lucrurile necunoscute din drum sunt probabil obstacole
 PIERDEREA DOARE: 1.5
 SEMN x X × * = înmulțește
