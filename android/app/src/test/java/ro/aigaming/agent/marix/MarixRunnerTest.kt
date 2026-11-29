@@ -228,7 +228,8 @@ class MarixRunnerTest {
     /** Dacă MARIX a apucat să creadă că ceva e inofensiv, pierderile mari repetate trebuie să-l convingă de contrariu. */
     @Test
     fun changesItsMindWhenSomethingBecomesDeadly() {
-        val m = MarixRunner(Random(9))
+        var m = MarixRunner(Random(9))
+        var hits = 0
         fun level(seed: Int, keep: Double) {
             val r = Random(seed)
             var t = 0L; var x = 0.5f; var count = 120
@@ -243,7 +244,7 @@ class MarixRunnerTest {
                     val b = ob.yB; ob.yB += 0.016f
                     if (!ob.done && b < 0.72f && ob.yB >= 0.72f) {
                         ob.done = true
-                        if (minOf(ob.xL + 0.3f, x + 0.06f) - maxOf(ob.xL, x - 0.06f) > 0f) count = maxOf(1, (count * keep).toInt())
+                        if (minOf(ob.xL + 0.3f, x + 0.06f) - maxOf(ob.xL, x - 0.06f) > 0f) { count = maxOf(1, (count * keep).toInt()); hits++ }
                     }
                 }
                 obs.removeAll { it.yB > 1f }
@@ -256,6 +257,11 @@ class MarixRunnerTest {
         val before = m.thingEffect("c3")
         for (i in 0 until 25) level(200 + i, 0.4)     // apoi: ucide 60%
         val after = m.thingEffect("c3")
+        val hits2 = hits; hits = 0
+        val doubts2 = m.doubts
+        m = MarixRunner(Random(9))
+        for (i in 0 until 25) level(200 + i, 0.4)
+        println("RĂZGÂNDIRE diag: atingeri faza 2 = $hits2, îndoieli = $doubts2; fără trecut: ${"%.2f".format(m.thingEffect("c3"))} (atingeri $hits)")
         println("RĂZGÂNDIRE: înainte ${"%.2f".format(before)}, după ${"%.2f".format(after)}")
         assertTrue("ar trebui să învețe că acum e periculos (înainte $before, după $after)", after < -0.25)
     }
