@@ -247,13 +247,14 @@ class MarixRunnerTest {
                     }
                 }
                 obs.removeAll { it.yB > 1f }
+                if (count <= 3) break                  // armata a murit: nivel pierdut
                 if (rows == 0 && obs.isEmpty()) break
             }
-            m.endLevel(true); m.resetLevel()
+            m.endLevel(count > 3); m.resetLevel()
         }
         for (i in 0 until 20) level(100 + i, 1.0)     // la început: inofensiv
         val before = m.thingEffect("c3")
-        for (i in 0 until 25) level(200 + i, 0.3)     // apoi: ucide 70%
+        for (i in 0 until 25) level(200 + i, 0.4)     // apoi: ucide 60%
         val after = m.thingEffect("c3")
         println("RĂZGÂNDIRE: înainte ${"%.2f".format(before)}, după ${"%.2f".format(after)}")
         assertTrue("ar trebui să învețe că acum e periculos (înainte $before, după $after)", after < -0.25)
