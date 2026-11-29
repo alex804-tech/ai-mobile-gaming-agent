@@ -176,6 +176,10 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private class SeenSign(val sign: SignToken, val firstT: Long, val firstY: Float, var lastT: Long, var lastY: Float, var lastX: Float, var used: Boolean = false)
     private val seenSigns = HashMap<String, SeenSign>()
     private var selfXNow = 0.5f
+    /** de câte ori a refuzat să învețe din observații care nu se potrivesc (îndoială) */
+    var doubts = 0
+        private set
+    private var residVar = 0.05   // variația obișnuită a erorilor de predicție pentru lucruri
     private var selfTopNow = 0.7f
     private var stableCount: Int? = null
     private var stableAt = 0L
@@ -327,6 +331,11 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         }
         if (x.all { it == 0.0 } && L == 0.0) return null
         val nz = x.indices.filter { x[it] != 0.0 }
+        // ÎNDOIALĂ: o observație mult în afara a ce prezic de obicei (citire greșită, cauză nevăzută) nu mă învață nimic
+        val pred = nz.sumOf { wts[it] * x[it] }
+        val resid = L - pred
+        if (expTotal.sum() > 20 && resid * resid > 9 * residVar) { doubts++; return null }
+        residVar += 0.02 * (resid * resid - residVar)
         for (i in 0 until NF) { B[i] *= 0.998; for (j in 0 until NF) A[i][j] *= 0.998 }
         for (i in nz) { B[i] += x[i] * L; for (j in nz) A[i][j] += x[i] * x[j] }
         for (t in 0 until MAXT) expTotal[t] += s3.e[t]
@@ -386,8 +395,24 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         if (cands.isEmpty()) return
         val newest = cands.maxOf { it.lastT }
         val row = cands.filter { it.lastT >= newest - 500 }
-        val chosen = row.minByOrNull { abs(it.lastX - selfXNow) } ?: return
+        var chosen = row.minByOrNull { abs(it.lastX - selfXNow) } ?: return
         row.forEach { it.used = true }
+        // ÎNDOIALĂ: dacă știu deja bine ce face poarta aleasă și NU explică ce s-a întâmplat, verific celelalte
+        val L = ln(max(1, c1).toDouble() / c0)
+        fun err(sg: SeenSign): Double? = ops[sg.sign.sym]?.takeIf { it.n >= 5 }?.let { abs(it.predictLog(c0.toDouble(), sg.sign.n) - L) }
+        val e0 = err(chosen)
+        if (e0 != null && e0 > 0.4) {
+            val alt = row.filter { it !== chosen }.mapNotNull { a -> err(a)?.let { a to it } }.minByOrNull { it.second }
+            if (alt != null && alt.second < 0.25) {
+                log?.invoke("ÎNDOIALĂ: „${chosen.sign.text}” nu explică $c0 → $c1; „${alt.first.sign.text}” da — corectez")
+                chosen = alt.first
+            } else {
+                doubts++
+                log?.invoke("ÎNDOIALĂ: nimic din rând nu explică $c0 → $c1 — nu învăț din asta")
+                curSign = true
+                return
+            }
+        }
         curSign = true
         val m = ops.getOrPut(chosen.sign.sym) { OpModel() }
         log?.invoke("POARTĂ „${chosen.sign.text}” (din ${row.joinToString { it.sign.text }}) la x=${"%.2f".format(selfXNow)}: $c0 → $c1")
@@ -560,7 +585,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         return out
     }
 
-    fun summary(): String = "Corp: ${ops.size} semne înțelese · ${things.count { it.value.n >= 5 }} tipuri de lucruri cunoscute · $levels niveluri"
+    fun summary(): String = "Îndoieli (observații respinse): $doubts · Corp: ${ops.size} semne înțelese · ${things.count { it.value.n >= 5 }} tipuri de lucruri cunoscute · $levels niveluri"
 
     // ------------------------------------------------------------------ memorie
     fun export(): String = buildString {
