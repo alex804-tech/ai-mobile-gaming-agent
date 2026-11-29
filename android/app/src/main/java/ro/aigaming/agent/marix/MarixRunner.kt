@@ -422,8 +422,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                 chosen = alt.first
             } else {
                 doubts++
-                log?.invoke("ÎNDOIALĂ: nimic din rând nu explică $c0 → $c1 — nu învăț din asta")
-                curSign = true
+                log?.invoke("ÎNDOIALĂ: nimic din rând nu explică $c0 → $c1 — nu e de la poartă (poate un obstacol)")
                 return
             }
         }
