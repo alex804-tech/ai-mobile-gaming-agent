@@ -126,3 +126,18 @@ Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în 
   LAGS=5 (cauze până la 1,5 s: rampă→țepi); RUN10. Telefon ~3 min: 9 partide/4 victorii, 71 citiri, „+” adună (13),
   „X” înmulțește, roșu PERICOL 17%, gri PERICOL 18%, îndoiala corectează porți.
 - v1.2.1: îndoiala folosește ipoteza din carte când semnul are <5 exemple. v1.2.2: reguli cu „(puține date)”.
+
+## 2026-11-29 seara — v1.3.0 → v1.3.4: nerăbdare, mod ATTACK, margini, fundal ≠ „eu”
+- v1.3.1 nerăbdare: dacă MARIX n-a acționat de 6 s, nu mai așteaptă (numărătoare, mișcare, moment) — acționează.
+- v1.3.2 mod ATTACK: „eu din carte” e adoptat și când nu m-am mai văzut 4 s (altă culoare / alt mod);
+  candidat nou „glisează în sus” (SWIPE_UP). Înregistrarea mx33: ~6 niveluri în 50 s, „+40/+60” corecte,
+  roșu/roz evitat, dar cădea de pe MARGINEA drumului (mergea la 92%).
+- v1.3.3: cartea Count Masters are `MARGINI: periculoase` (MarixBook.edgesDangerous) → planul penalizează
+  |x−0,5|>0,28 (stă spre mijloc dacă pe margine nu e ceva bun).
+- v1.3.4 (bug văzut în mx34): pe insulă (BUILD 310/350) MARIX a stat blocat ~3 min — marea/iarba aveau culoarea
+  „mea”, intra în „control”, iar MarixCore primea „am ajuns în joc” (+1) pentru „ține apăsat” (Q=0,89, 31×).
+  Reparat: findSelf respinge pete de la margine la margine (>0,85w) sau >22% din ecran; „în joc” se raportează
+  la MarixCore doar după 2 s de control ȘI cu scena în mișcare (<0,8 s). Q-ul greșit se dezvață singur.
+- Reguli învățate pe telefon (1.3.3): „+” adună (40 treceri), „X” înmulțește (27), roz/albastru PERICOL,
+  „CÂND BUILD → colțul stânga-sus” (săgeata înapoi), „LEVEL FAILED → atinge ecranul”.
+- Deschise: rampa/combinații, răsplata la final de nivel, temporizări false pe sclipirea butoanelor.
