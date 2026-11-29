@@ -70,16 +70,25 @@ class MarixPerception {
             .filter { b ->
                 val bw = b[2] - b[0] + 1; val bh = b[3] - b[1] + 1
                 val a = bw * bh
-                a <= area * 0.15f && bw.toFloat() / bh in 0.25f..4f
+                a <= area * 0.15f && bw.toFloat() / bh in 0.25f..8f
             }
             .sortedByDescending { (it[2] - it[0]) * (it[3] - it[1]) }
         var added = 0
+        var panels = 0
         for (b in blobs) {
             val cx = f.toScreenX((b[0] + b[2]) / 2f)
             val cy = f.toScreenY((b[1] + b[3]) / 2f)
             val r = Rect(f.toScreenX(b[0].toFloat()).toInt(), f.toScreenY(b[1].toFloat()).toInt(),
                 f.toScreenX(b[2] + 1f).toInt(), f.toScreenY(b[3] + 1f).toInt())
-            if (textBoxes.any { Rect.intersects(it, r) }) continue        // e deja un buton cu text
+            if (textBoxes.any { Rect.intersects(it, r) }) {
+                // un PANOU mare (fereastră) cu text: butonul de închidere stă de obicei în colțul lui de sus
+                if (r.width() > w * 0.4f && panels < 2) {
+                    panels++
+                    cands += Candidate("pc:${(r.right / w * 6).toInt()},${(r.top / h * 12).toInt()}", "colțul ferestrei (dreapta-sus)",
+                        r.right - w * 0.045f, r.top + h * 0.02f, Candidate.Kind.TAP_SCREEN)
+                }
+                continue        // e deja un buton cu text
+            }
             if (overlay != null && Rect.intersects(overlay, r)) continue
             val i = ((b[1] + b[3]) / 2) * fw + (b[0] + b[2]) / 2
             val hueB = (hH[i] / 30f).toInt()
