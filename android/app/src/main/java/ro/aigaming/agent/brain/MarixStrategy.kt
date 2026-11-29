@@ -158,8 +158,9 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
                 if (sg != null) { signs += SignToken(sg.first, sg.second, x, y, wd.text.trim(), age); continue }
                 val t = wd.text.trim()
                 if (t.isEmpty() || t.length > 5 || !t.all { it.isDigit() }) continue
-                // „numărul meu” = cifrele care stau lângă mine (deasupra sau pe mine)
+                // „numărul meu” = cifrele care stau lângă mine (deasupra sau pe mine), într-o bulă de CULOAREA MEA
                 if (abs(x - me.cx) > 0.15f || y < me.yT - 0.15f || y > me.yB) continue
+                if (!wearsMyColor(frame, wd.box)) continue
                 val d = abs(x - me.cx) + abs(y - me.yT)
                 if (d < bestD) { bestD = d; count = t.toIntOrNull() }
             }
@@ -267,6 +268,22 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             } catch (_: Throwable) {
             } finally { ocrBusy = false }
         }
+    }
+
+    /** Fundalul din jurul textului are culoarea mea? (bula cu numărul meu e colorată ca mine; a dușmanului — ca el) */
+    private fun wearsMyColor(f: Frame, box: Rect): Boolean {
+        val pts = listOf(box.left - 6 to box.centerY(), box.right + 6 to box.centerY(), box.centerX() to box.top - 4,
+            box.centerX() to box.bottom + 4, box.left to box.top - 2, box.right to box.bottom + 2)
+        var mine = 0
+        for ((sx, sy) in pts) {
+            val x = (sx / f.scaleX).toInt(); val y = (sy / f.scaleY).toInt()
+            if (x !in 0 until f.width || y !in 0 until f.height) continue
+            val i = y * f.width + x
+            if (hS[i] < 0.3f) continue
+            val b = (hH[i] / 15f).toInt().coerceIn(0, MarixSelf.BUCKETS - 1)
+            if (self.buckets.any { abs(it - b) <= 1 || abs(it - b) >= MarixSelf.BUCKETS - 1 }) mine++
+        }
+        return mine >= 2
     }
 
     private fun inOverlay(r: Rect): Boolean {

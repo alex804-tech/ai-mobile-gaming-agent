@@ -62,10 +62,16 @@ class MarixSelf {
             sfc[b] = sfc[b] * DECAY + df * dc
         }
         lastCounts = s.count.copyOf(); lastTotal = s.total
+        if (known) {
+            val mine = buckets.sumOf { s.count[it * BANDS + band] }
+            absentFrames = if (mine < minPx) absentFrames + 1 else 0
+        }
         recompute()
     }
 
     private var lastCounts = IntArray(FEATURES)
+    /** de câte cadre la rând nu mai văd culoarea mea (dacă jocul îmi schimbă culoarea, caut din nou cine sunt) */
+    private var absentFrames = 0
     private var lastTotal = 0
 
     /** Dacă aproape tot ecranul se mișcă odată cu degetul, mut CAMERA (hartă, insulă) — nu un „eu”. */
@@ -88,8 +94,9 @@ class MarixSelf {
         // nu uit cine sunt când mulțimea se oprește (luptă, final): doar o descoperire mai bună mă poate înlocui
         if (best < 0 || bestC < MIN_CORR) return
         if (cameraPan()) return
-        // odată ce știu cine sunt, mă „mut” în altă culoare/bandă doar la o dovadă mult mai bună
-        if (known && (best / BANDS !in buckets || best % BANDS != band) && bestC < confidence + 0.25) return
+        // odată ce știu cine sunt, mă „mut” în altă culoare/bandă DOAR dacă culoarea mea a dispărut de pe ecran
+        // (altfel un dușman care apare și dispare ar putea părea că „mă urmează” din întâmplare)
+        if (known && (best / BANDS !in buckets || best % BANDS != band) && (absentFrames < 30 || bestC < 0.75)) return
         val hue = best / BANDS
         band = best % BANDS
         // vecinii cu corelație apropiată (aceeași bandă) fac parte tot din „eu” (o culoare se întinde pe 2 nuanțe)
@@ -113,14 +120,14 @@ class MarixSelf {
             "(corelație ${"%.2f".format(confidence)}, mă mișc ×${"%.2f".format(gain)} față de deget)"
 
     fun export(): String = buildString {
-        append("SELF5\n")
+        append("SELF6\n")
         append(buckets.joinToString(",")).append('\t').append(gain).append('\t').append(confidence).append('\t').append(band).append('\n')
         for (b in 0 until FEATURES) append("$b\t${n[b]}\t${mf[b]}\t${mc[b]}\t${sff[b]}\t${scc[b]}\t${sfc[b]}\n")
     }
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "SELF5") return
+        if (lines.firstOrNull() != "SELF6") return
         val head = lines[1].split('\t')
         buckets = head[0].split(',').mapNotNull { it.toIntOrNull() }.toSet()
         gain = head.getOrNull(1)?.toDoubleOrNull() ?: 1.0
