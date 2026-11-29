@@ -100,6 +100,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     private var lastControlStart = 0L
     private var lastCountSeen = 0L
     private var lastNumberSelf = 0L
+    private var prevNumberSelf: Pair<Set<Int>, Int>? = null
 
     /**
      * „Eu” după carte: cifre (doar cifre) în partea de jos a ecranului, într-o bulă colorată, cu o mulțime de aceeași
@@ -187,10 +188,17 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         val stats = MarixVision.hueStats(frame.width, frame.height, hH, hS, hV, skip)
         self.observe(if (holding && !message) fingerX / w else null, stats)
         // cartea spune că „eu” am un număr deasupra: mă găsesc direct (mai sigur decât doar după mișcare)
-        if (book?.selfHasNumber == true && now - lastNumberSelf > 1500) {
+        if (book?.selfHasNumber == true && !message && now - lastNumberSelf > 1500) {
             lastNumberSelf = now
-            selfByNumber(frame, w, h)?.let { (bk, band) ->
-                if (!self.known || bk.none { it in self.buckets } || band != self.band) {
+            val cand = selfByNumber(frame, w, h)
+            val stable = cand != null && cand == prevNumberSelf     // aceeași dovadă de două ori la rând
+            prevNumberSelf = cand
+            if (stable) cand!!.let { (bk, band) ->
+                val corrNew = bk.maxOf { self.correlation(it * MarixSelf.BANDS + band) }
+                val corrOld = if (self.known) self.buckets.maxOf { self.correlation(it * MarixSelf.BANDS + self.band) } else 0.0
+                val different = !self.known || bk.none { it in self.buckets } || band != self.band
+                // dacă știu deja cine sunt, schimb doar dacă noul „eu” se mișcă și cu degetul mai bine
+                if (different && (!self.known || (corrNew >= 0.4 && corrNew > corrOld))) {
                     self.adopt(bk, band, 0.8)
                     lastSelf = null
                     android.util.Log.i("AIAgent", "RUN EU (din carte): culoarea ${bk.sorted().joinToString("+") { ro.aigaming.agent.marix.hueName(it * 15 + 7) }}, banda $band")
