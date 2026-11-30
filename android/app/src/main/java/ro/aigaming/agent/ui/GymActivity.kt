@@ -163,76 +163,169 @@ class GymActivity : Activity() {
         super.onDestroy()
     }
 
-    /** Desenul sălii: drumul văzut de sus, cum îl „vede” MARIX. */
+    /**
+     * Desenul sălii, ca în Count Masters: drum în perspectivă (departe = mic), mulțimi de omuleți, porți de sticlă cu
+     * număr, țepi roșii, ziduri, bare care se mișcă, dușmani cu numărul lor. (MARIX nu „vede” desenul — vede aceleași
+     * date ca din jocul real; desenul e pentru tine.)
+     */
     class GymView(ctx: Context) : View(ctx) {
         @Volatile var gym: MarixGym? = null
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
+        private val jitter = FloatArray(800).also { a -> val r = java.util.Random(7); for (i in a.indices) a[i] = r.nextFloat() }
 
         override fun onDraw(c: Canvas) {
             val g = gym ?: return
             try { draw(c, g) } catch (_: Exception) { postInvalidate() }   // simularea merge în paralel: un cadru ratat nu contează
         }
 
+        // ---- perspectiva: y (0 = departe sus … 1 = aproape jos) -> ecran; lățimea drumului crește spre jos
+        private var W = 1f; private var H = 1f
+        private val horizon get() = H * 0.06f
+        private fun sy(y: Float): Float { val t = y.coerceIn(-0.2f, 1.1f); return horizon + (H - horizon) * (0.12f + 0.88f * t) }
+        private fun scale(y: Float) = 0.42f + 0.58f * y.coerceIn(-0.2f, 1.1f)
+        private fun sx(x: Float, y: Float) = W / 2f + (x - 0.5f) * W * 0.98f * scale(y)
+
         private fun draw(c: Canvas, g: MarixGym) {
-            val w = width.toFloat(); val h = height.toFloat() * 0.86f
-            c.drawColor(Color.rgb(28, 40, 70))
-            p.color = Color.rgb(225, 228, 238); c.drawRect(w * 0.03f, 0f, w * 0.97f, h, p)
-            val sim = synchronized(g) { g.sim }
-            for (o in sim.objs) {
+            W = width.toFloat(); H = height.toFloat() * 0.84f
+            // cer + apă
+            p.shader = android.graphics.LinearGradient(0f, 0f, 0f, H, Color.rgb(120, 205, 250), Color.rgb(40, 150, 225), android.graphics.Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, W, H, p); p.shader = null
+            // drumul
+            val road = Path().apply {
+                moveTo(sx(0.02f, 0f), sy(0f)); lineTo(sx(0.98f, 0f), sy(0f)); lineTo(sx(0.98f, 1.1f), sy(1.1f)); lineTo(sx(0.02f, 1.1f), sy(1.1f)); close()
+            }
+            p.color = Color.rgb(236, 238, 246); c.drawPath(road, p)
+            p.color = Color.rgb(205, 210, 226)
+            val sim = g.sim
+            // dungi care curg (se vede că alergăm)
+            for (k in 0 until 12) {
+                val y = ((k * 0.12f + (sim.pos % 0.12f)) % 1.2f) - 0.05f
+                c.drawRect(sx(0.49f, y), sy(y), sx(0.51f, y), sy(y + 0.04f), p)
+            }
+            // marginile drumului
+            p.color = Color.rgb(150, 160, 190); p.strokeWidth = 6f
+            c.drawLine(sx(0.02f, 0f), sy(0f), sx(0.02f, 1.1f), sy(1.1f), p); c.drawLine(sx(0.98f, 0f), sy(0f), sx(0.98f, 1.1f), sy(1.1f), p)
+            // linia de sosire
+            val fy = sim.selfTop - (sim.length - sim.pos)
+            if (fy > -0.1f && fy < 1.1f) for (k in 0 until 16) {
+                p.color = if (k % 2 == 0) Color.BLACK else Color.WHITE
+                val x0 = 0.02f + k * 0.06f
+                c.drawRect(sx(x0, fy), sy(fy - 0.02f), sx(x0 + 0.06f, fy), sy(fy), p)
+            }
+            // lucrurile, de departe spre aproape
+            for (o in sim.objs.sortedByDescending { it.wy }) {
                 val yB = sim.selfTop - (o.wy - sim.pos); val yT = yB - o.h
-                if (yB < 0f || yT > 1f) continue
-                val r = RectF(o.xL * w, yT * h, o.xR * w, yB * h)
+                if (yB < -0.05f || yT > 1.1f) continue
                 when (o.kind) {
-                    CrowdSim.Kind.GATE -> {
-                        p.color = if (o.done) Color.argb(90, 60, 200, 230) else Color.argb(170, 60, 200, 230); c.drawRect(r, p)
-                        txt.textSize = h * 0.035f
-                        c.drawText((if (o.sym == 'X') "x" else o.sym.toString()) + o.num, r.centerX(), r.centerY() + txt.textSize * 0.35f, txt)
-                    }
-                    CrowdSim.Kind.SPIKES -> {
-                        p.color = Color.rgb(225, 50, 50)
-                        val n = ((o.xR - o.xL) / 0.04f).toInt().coerceAtLeast(2)
-                        for (k in 0 until n) {
-                            val x0 = r.left + k * r.width() / n; val x1 = x0 + r.width() / n
-                            c.drawPath(Path().apply { moveTo(x0, r.bottom); lineTo((x0 + x1) / 2, r.top); lineTo(x1, r.bottom); close() }, p)
-                        }
-                    }
-                    CrowdSim.Kind.WALL -> { p.color = Color.rgb(140, 70, 200); c.drawRect(r, p) }
-                    CrowdSim.Kind.BAR -> { p.color = Color.rgb(170, 90, 230); c.drawRoundRect(r, 12f, 12f, p) }
-                    CrowdSim.Kind.HAMMER -> { p.color = Color.rgb(70, 75, 85); c.drawRoundRect(r, 8f, 8f, p) }
-                    CrowdSim.Kind.RAMP -> { p.color = Color.rgb(250, 200, 40); c.drawRect(r, p) }
-                    CrowdSim.Kind.ENEMY -> {
-                        p.color = if (o.done) Color.argb(80, 220, 40, 40) else Color.rgb(220, 40, 40)
-                        c.drawOval(r, p)
-                        bubble(c, o.num.toString(), r.centerX(), r.top - h * 0.02f, Color.rgb(200, 30, 30), h)
+                    CrowdSim.Kind.GATE -> gate(c, o, yT, yB)
+                    CrowdSim.Kind.SPIKES -> spikes(c, o, yT, yB)
+                    CrowdSim.Kind.WALL -> block(c, o, yT, yB, Color.rgb(150, 80, 215), Color.rgb(185, 125, 240))
+                    CrowdSim.Kind.BAR -> block(c, o, yT, yB, Color.rgb(170, 60, 200), Color.rgb(210, 120, 235))
+                    CrowdSim.Kind.HAMMER -> block(c, o, yT, yB, Color.rgb(60, 65, 78), Color.rgb(110, 115, 130))
+                    CrowdSim.Kind.RAMP -> ramp(c, o, yT, yB)
+                    CrowdSim.Kind.ENEMY -> if (!o.done) {
+                        crowd(c, o.cx, (o.xR - o.xL) / 2f, yB, o.num!!, Color.rgb(225, 45, 45), Color.rgb(160, 20, 20))
+                        bubble(c, o.num.toString(), sx(o.cx, yT), sy(yT) - H * 0.03f * scale(yT), Color.rgb(205, 30, 30), scale(yT))
                     }
                 }
             }
             // eu
-            val cx = sim.x * w; val top = sim.selfTop * h; val hw = sim.halfW * w
-            p.color = Color.rgb(90, 200, 70)
-            c.drawOval(RectF(cx - hw, top, cx + hw, (sim.selfTop + sim.selfH) * h), p)
-            bubble(c, sim.count.toString(), cx, top - h * 0.02f, Color.rgb(40, 140, 230), h)
-            // ultimele întâmplări
-            txt.textSize = h * 0.028f; txt.textAlign = Paint.Align.LEFT
-            sim.events.takeLast(3).forEachIndexed { i, e -> txt.color = Color.rgb(30, 30, 40); c.drawText(e, w * 0.05f, h * (0.05f + i * 0.035f), txt) }
+            crowd(c, sim.x, sim.halfW, sim.selfTop + sim.selfH, sim.count, Color.rgb(95, 205, 70), Color.rgb(50, 140, 40))
+            bubble(c, sim.count.toString(), sx(sim.x, sim.selfTop), sy(sim.selfTop) - H * 0.045f, Color.rgb(40, 140, 230), 1f)
+            // ce s-a întâmplat
+            txt.textAlign = Paint.Align.LEFT; txt.textSize = H * 0.026f
+            sim.events.takeLast(3).forEachIndexed { i, e ->
+                val y = H * (0.05f + i * 0.034f)
+                p.color = Color.argb(150, 0, 0, 0); c.drawRoundRect(RectF(W * 0.03f, y - txt.textSize, W * 0.03f + txt.measureText(e) + 24f, y + 10f), 12f, 12f, p)
+                txt.color = if (e.contains("−") || e.contains("PIERDUT")) Color.rgb(255, 140, 140) else Color.WHITE
+                c.drawText(e, W * 0.03f + 12f, y, txt)
+            }
             txt.color = Color.WHITE; txt.textAlign = Paint.Align.CENTER
-            // istoria: o bară pe nivel (verde = câștigat curat, galben = câștigat cu pierderi, roșu = pierdut)
+            // progresul nivelului
+            val prog = (sim.pos / sim.length).coerceIn(0f, 1f)
+            p.color = Color.argb(120, 0, 0, 0); c.drawRoundRect(RectF(W * 0.3f, H * 0.01f, W * 0.7f, H * 0.025f), 10f, 10f, p)
+            p.color = Color.rgb(80, 210, 90); c.drawRoundRect(RectF(W * 0.3f, H * 0.01f, W * (0.3f + 0.4f * prog), H * 0.025f), 10f, 10f, p)
+            // istoria: o bară pe nivel (verde = câștigat curat, galben = cu pierderi, roșu = pierdut)
             val hist = g.history.takeLast(60)
-            val bw = w / 60f; val base = height.toFloat() - 4f; val hh = height * 0.12f
+            val bw = W / 60f; val base = height.toFloat() - 4f; val hh = height * 0.13f
+            p.color = Color.rgb(20, 28, 48); c.drawRect(0f, H, W, height.toFloat(), p)
+            txt.textSize = height * 0.022f; txt.textAlign = Paint.Align.LEFT; txt.color = Color.rgb(160, 175, 210)
+            c.drawText("ultimele niveluri (verde = curat, galben = cu pierderi, roșu = pierdut)", 12f, H + txt.textSize + 6f, txt)
+            txt.textAlign = Paint.Align.CENTER; txt.color = Color.WHITE
             for ((i, r) in hist.withIndex()) {
                 p.color = when { r.clean -> Color.rgb(80, 210, 90); r.won -> Color.rgb(240, 200, 50); else -> Color.rgb(220, 60, 60) }
-                val q = if (r.won) min(1f, (Math.log(1.0 + r.count) / Math.log(2.0 + r.ideal)).toFloat()) else 0.15f
+                val q = if (r.won) min(1f, (Math.log(1.0 + r.count) / Math.log(2.0 + r.ideal)).toFloat()).coerceAtLeast(0.1f) else 0.1f
                 c.drawRect(i * bw + 1, base - hh * q, (i + 1) * bw - 1, base, p)
             }
         }
 
-        private fun bubble(c: Canvas, s: String, x: Float, y: Float, col: Int, h: Float) {
-            txt.textSize = h * 0.03f
-            val tw = txt.measureText(s) + h * 0.02f
+        private fun gate(c: Canvas, o: CrowdSim.Obj, yT: Float, yB: Float) {
+            val top = yB - 0.13f
+            val r = Path().apply { moveTo(sx(o.xL, yB), sy(yB)); lineTo(sx(o.xR, yB), sy(yB)); lineTo(sx(o.xR, top), sy(top)); lineTo(sx(o.xL, top), sy(top)); close() }
+            p.color = if (o.done) Color.argb(60, 70, 190, 240) else Color.argb(150, 70, 190, 240); c.drawPath(r, p)
+            p.color = Color.rgb(120, 130, 150); p.strokeWidth = 5f * scale(yB)
+            c.drawLine(sx(o.xL, yB), sy(yB), sx(o.xL, top), sy(top), p); c.drawLine(sx(o.xR, yB), sy(yB), sx(o.xR, top), sy(top), p)
+            txt.textSize = H * 0.05f * scale(yB)
+            val label = (if (o.sym == 'X') "x" else o.sym.toString()) + o.num
+            txt.color = if (o.sym == '-' || o.sym == '÷') Color.rgb(255, 225, 225) else Color.WHITE
+            c.drawText(label, sx(o.cx, yB), (sy(yB) + sy(top)) / 2f + txt.textSize * 0.35f, txt)
+            txt.color = Color.WHITE
+        }
+
+        private fun spikes(c: Canvas, o: CrowdSim.Obj, yT: Float, yB: Float) {
+            val rows = 2
+            for (rr in 0 until rows) {
+                val y = yB - rr * (o.h / rows)
+                val n = ((o.xR - o.xL) / 0.045f).toInt().coerceAtLeast(2)
+                for (k in 0 until n) {
+                    val x0 = o.xL + k * (o.xR - o.xL) / n; val x1 = x0 + (o.xR - o.xL) / n
+                    val hgt = 0.06f
+                    p.color = Color.rgb(230, 55, 55)
+                    c.drawPath(Path().apply { moveTo(sx(x0, y), sy(y)); lineTo(sx((x0 + x1) / 2, y), sy(y - hgt)); lineTo(sx(x1, y), sy(y)); close() }, p)
+                    p.color = Color.rgb(255, 120, 120)
+                    c.drawPath(Path().apply { moveTo(sx(x0, y), sy(y)); lineTo(sx((x0 + x1) / 2, y), sy(y - hgt)); lineTo(sx((x0 * 0.7f + x1 * 0.3f), y), sy(y)); close() }, p)
+                }
+            }
+        }
+
+        private fun block(c: Canvas, o: CrowdSim.Obj, yT: Float, yB: Float, front: Int, topCol: Int) {
+            val hgt = 0.05f
+            p.color = topCol
+            c.drawPath(Path().apply { moveTo(sx(o.xL, yT), sy(yT - hgt)); lineTo(sx(o.xR, yT), sy(yT - hgt)); lineTo(sx(o.xR, yB), sy(yB - hgt)); lineTo(sx(o.xL, yB), sy(yB - hgt)); close() }, p)
+            p.color = front
+            c.drawPath(Path().apply { moveTo(sx(o.xL, yB), sy(yB - hgt)); lineTo(sx(o.xR, yB), sy(yB - hgt)); lineTo(sx(o.xR, yB), sy(yB)); lineTo(sx(o.xL, yB), sy(yB)); close() }, p)
+        }
+
+        private fun ramp(c: Canvas, o: CrowdSim.Obj, yT: Float, yB: Float) {
+            p.color = Color.rgb(250, 200, 40)
+            c.drawPath(Path().apply { moveTo(sx(o.xL, yB), sy(yB)); lineTo(sx(o.xR, yB), sy(yB)); lineTo(sx(o.xR, yT), sy(yT)); lineTo(sx(o.xL, yT), sy(yT)); close() }, p)
+            p.color = Color.rgb(120, 80, 20); p.strokeWidth = 5f * scale(yB)
+            for (k in 0..1) { val y = yB - (k + 1) * (o.h / 3); c.drawLine(sx(o.xL + 0.03f, y + 0.01f), sy(y + 0.01f), sx(o.cx, y - 0.01f), sy(y - 0.01f), p); c.drawLine(sx(o.cx, y - 0.01f), sy(y - 0.01f), sx(o.xR - 0.03f, y + 0.01f), sy(y + 0.01f), p) }
+        }
+
+        /** O mulțime de omuleți (cel mult ~150 desenați), într-o elipsă care crește cu numărul. */
+        private fun crowd(c: Canvas, cx: Float, halfW: Float, yBottom: Float, n: Int, body: Int, dark: Int) {
+            val shown = n.coerceIn(0, 150)
+            val depth = 0.02f + halfW * 0.45f
+            for (i in 0 until shown) {
+                val a = jitter[(i * 2) % jitter.size] * 6.2832f; val rr = Math.sqrt(jitter[(i * 2 + 1) % jitter.size].toDouble()).toFloat()
+                val x = cx + Math.cos(a.toDouble()).toFloat() * halfW * rr * 0.95f
+                val y = yBottom - depth + Math.sin(a.toDouble()).toFloat() * depth * rr
+                val s = scale(y)
+                val px = sx(x, y); val py = sy(y)
+                val bh = H * 0.028f * s; val bw2 = W * 0.009f * s
+                p.color = dark; c.drawRect(px - bw2, py - bh, px + bw2, py, p)
+                p.color = body; c.drawCircle(px, py - bh - bw2 * 0.9f, bw2 * 1.15f, p)
+            }
+        }
+
+        private fun bubble(c: Canvas, s: String, x: Float, y: Float, col: Int, k: Float) {
+            txt.textSize = H * 0.032f * k.coerceAtLeast(0.5f)
+            val tw = txt.measureText(s) + txt.textSize * 0.8f
             p.color = col
-            c.drawRoundRect(RectF(x - tw / 2, y - h * 0.03f, x + tw / 2, y + h * 0.008f), 14f, 14f, p)
-            c.drawText(s, x, y - h * 0.002f, txt)
+            c.drawRoundRect(RectF(x - tw / 2, y - txt.textSize * 1.05f, x + tw / 2, y + txt.textSize * 0.25f), 14f, 14f, p)
+            c.drawText(s, x, y - txt.textSize * 0.05f, txt)
         }
     }
 }

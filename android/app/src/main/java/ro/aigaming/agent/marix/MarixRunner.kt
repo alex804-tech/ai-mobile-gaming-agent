@@ -114,7 +114,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                 var sse = 0.0
                 for ((c, nn, af) in samples) {
                     val e = predH(h, c.toDouble(), nn) - ln(max(1, af).toDouble() / c)
-                    sse += e * e
+                    sse += min(e * e, 1.0)   // o trecere citită/atribuită greșit nu poate răsturna singură o explicație
                 }
                 val score = sse + (if (h >= H_ADD_FREE) 0.15 else 0.0) -   // formulele libere „costă” (Occam)
                     (if (h == bookHyp) 0.3 + 2.0 / (samples.size + 1) else 0.0)  // cartea: avantaj mare la început (o singură
