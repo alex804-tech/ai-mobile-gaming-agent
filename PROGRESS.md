@@ -153,3 +153,12 @@ Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în 
   contact). Bănuială: lucruri aproape mereu „în contact” (drum gri, panouri turcoaz, turnuri) se comportă ca un termen
   constant și înghit pierderile; de adăugat un termen liber (intercept) în regresie și/sau contact doar pentru pete mici
   care vin spre mine; poarta „+25: 160 → 130” acceptată greșit (eroare 0,35 < 0,4 — pragul ar trebui să țină cont de semnul schimbării).
+
+## 2026-11-30 dimineața — v1.4.0 (formă + număr) → v1.4.3
+- Noaptea (1.4.0/1.4.1 „episoade de contact”): 184 partide / 63 victorii, nivel 244; roșu PERICOL 44%, mov 62%, gri 52%.
+- Lucrurile au acum tip = culoare + „l” (lat: bw ≥ 3·bh) + „n” (un număr care nu e al meu chiar deasupra; marcajul
+  ține 1,2 s cât coboară). MAXT 14 → 24, export RUN11; RUN10 se MUTĂ în noua așezare (nu se șterge) — test oldMemoryIsMigratedNotLost.
+- 1.4.3: un subtip nou („roșu cu număr”) pornește de la efectul culorii de bază (min(bază, −0,15)) până are date proprii.
+- ATENȚIE punte: commit_files a scris o dată un fișier vechi cu același nume (140.apk) => folosește mereu nume NOI
+  (142b, 143c) și verifică mărimea în apk\ înainte de comandă.
+- mx42 (1.4.3): 2 niveluri câștigate în 50 s, fără LEVEL FAILED, armată până la 320.
