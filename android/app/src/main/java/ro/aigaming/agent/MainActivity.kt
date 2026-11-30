@@ -158,6 +158,9 @@ class MainActivity : Activity() {
                 putExtra(Intent.EXTRA_TITLE, "marix-cunostinte-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(Date()) + ".json")
             }, REQ_VAULT_EXPORT)
         }
+        findViewById<Button>(R.id.btnGym).setOnClickListener {
+            startActivity(android.content.Intent(this, ro.aigaming.agent.ui.GymActivity::class.java))
+        }
         findViewById<Button>(R.id.btnVaultImport).setOnClickListener {
             if (AgentEngine.running) { Toast.makeText(this, "Oprește AI-ul înainte să încarci memoria.", Toast.LENGTH_LONG).show(); return@setOnClickListener }
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {

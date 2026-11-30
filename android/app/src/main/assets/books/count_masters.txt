@@ -9,7 +9,8 @@ DESCRIERE: CONTROL: țin degetul apăsat și îl mut constant STÂNGA–DREAPTA;
 DESCRIERE: NIVELUL: drum cu PORȚI (alegi una din rând: +N adună, xN înmulțește, -N scade, ÷N împarte —
 DESCRIERE: alege-o pe cea care dă cei mai mulți oameni), OBSTACOLE care fac oamenii să DISPARĂ (țepi, stâlpi
 DESCRIERE: rotitori, ferăstraie, ciocane, ziduri gri, prăpăstii) — de ocolit, unele se MIȘCĂ deci urmărește-le,
-DESCRIERE: MULȚIMI DUȘMANE de altă culoare (lupta scade din oamenii mei cât au ei), uneori RAMPE care te fac
+DESCRIERE: MULȚIMI DUȘMANE de altă culoare, cu NUMĂRUL lor deasupra (lupta scade din oamenii mei cât au ei: dacă au
+DESCRIERE: mai mulți decât mine, pierd tot — trebuie să adun oameni ÎNAINTE, de la porțile dinainte), uneori RAMPE care te fac
 DESCRIERE: să sari peste obstacole.
 DESCRIERE: Nu merge pe MARGINEA drumului: oamenii cad. Stai spre mijloc, mergi lateral doar spre o poartă bună sau ca să ocolești.
 DESCRIERE: FINALUL: un boss sau o scară/turn de bonus — cu cât ajung cu mai mulți oameni, cu atât câștig mai mult.
@@ -26,5 +27,6 @@ SEMN x X × * = înmulțește
 SEMN + = adună
 SEMN - = scade
 SEMN ÷ / = împarte
+SEMN • = scade
 BUTON BUN: NEXT LEVEL | TAP TO CONTINUE | TRY AGAIN | NO THANKS | CLAIM | GET | TAP TO CHOOSE
 BUTON RĂU: SKINS | COLOR | SHOP

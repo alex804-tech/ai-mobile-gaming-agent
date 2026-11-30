@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** Un lucru văzut pe ecran (coordonate 0..1). [type] = culoare + formă, ex. „c9i” (mov, înalt). */
-data class SeenThing(val type: String, val xL: Float, val xR: Float, val yT: Float, val yB: Float) {
+data class SeenThing(val type: String, val xL: Float, val xR: Float, val yT: Float, val yB: Float, val num: Int? = null) {
     val cx: Float get() = (xL + xR) / 2f
 }
 
@@ -138,7 +138,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     // regresie (ridge) pe contacte: schimbarea numărului într-un interval de 0,3 s =
     //   Σ_tip Σ_întârziere (w_atingere · atingeri + w_durată · secunde de contact)  — desparte cauzele amestecate
     //   și nu contează cât întârzie citirea numărului (0 – 0,6 s)
-    companion object { const val MAXT = 24; const val LAGS = 5; const val NF = MAXT * 2 * LAGS; const val SLOT_MS = 300L }
+    companion object { const val NUM_SIGN = '•'; const val MAXT = 24; const val LAGS = 5; const val NF = MAXT * 2 * LAGS; const val SLOT_MS = 300L }
     private val typeIndex = LinkedHashMap<String, Int>()
     private val A = Array(NF) { DoubleArray(NF) }
     private val B = DoubleArray(NF)
@@ -153,10 +153,13 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     // ---- EPISOADE DE CONTACT: câți oameni aveam ÎNAINTE să ating ceva și câți am DUPĂ ce am trecut de el.
     // E efectul total al trecerii (un singur număr pe tip de lucru) — mult mai sigur decât regresia pe intervale
     // de 0,3 s, unde o singură pierdere se „împrăștie” pe zeci de parametri și se pierde în zgomot.
-    private class ContactEvent(val start: Long, val before: Int, val types: MutableSet<Int>, var lastContact: Long, var tainted: Boolean = false)
+    private class ContactEvent(val start: Long, val before: Int, val types: MutableSet<Int>, var lastContact: Long, var tainted: Boolean = false,
+                               var num: Int? = null)
     private val openEvents = ArrayList<ContactEvent>()
     /** când am identificat ultima dată trecerea printr-o poartă */
     private var lastGateAt = 0L
+    /** ultimul număr văzut pe un lucru atins (și când) */
+    private var lastTouchedNum: Pair<Int, Long>? = null
     private val evA = Array(MAXT) { DoubleArray(MAXT) }
     private val evB = DoubleArray(MAXT)
     private val evN = DoubleArray(MAXT)
@@ -321,6 +324,11 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         }
         val freshTouch = now - inContact
         inContact = now
+        // un lucru CU NUMĂR atins acum (mulțime dușmană, turn): ce număr avea?
+        val l2 = o.selfX - o.selfHalfW * 0.8f; val r2 = o.selfX + o.selfHalfW * 0.8f
+        val touchedNum = o.things.filter { it.num != null && it.xR >= l2 && it.xL <= r2 && it.yB >= o.selfTop - 0.03f && it.yT <= o.selfBottom }
+            .maxOfOrNull { it.num!! }
+        if (touchedNum != null) lastTouchedNum = touchedNum to o.time
         trackEvent(o, now, freshTouch)
 
         // 3. la fiecare 0,3 s: un exemplu pentru regresie (cu 0,3 s întârziere pentru citirea numărului)
@@ -411,13 +419,17 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val sc0 = stableCount
         if (newIds.isNotEmpty() && sc0 != null && sc0 > 0 && o.time - lastReadAt < 600) {
             val recent = openEvents.lastOrNull()?.takeIf { o.time - it.start < 400 }
-            if (recent != null) recent.types += newIds
-            else if (openEvents.size < 6) openEvents += ContactEvent(o.time, sc0, newIds.toMutableSet(), o.time)
+            val num = lastTouchedNum?.takeIf { o.time - it.second < 500 }?.first
+            if (recent != null) { recent.types += newIds; if (num != null) recent.num = max(recent.num ?: 0, num) }
+            else if (openEvents.size < 6) openEvents += ContactEvent(o.time, sc0, newIds.toMutableSet(), o.time, num = num)
         }
         val iter = openEvents.iterator()
         while (iter.hasNext()) {
             val ev = iter.next()
-            if (o.time - ev.start < 1000) ev.types += ids
+            if (o.time - ev.start < 1000) {
+                ev.types += ids
+                lastTouchedNum?.takeIf { o.time - it.second < 300 }?.let { ev.num = max(ev.num ?: 0, it.first) }
+            }
             if (o.time - lastGateAt < 1200 && lastGateAt >= ev.start - 300) ev.tainted = true   // a trecut și printr-o poartă
             if (o.time - ev.start > 3500) { iter.remove(); continue }                          // n-am mai citit numărul
             val sc = stableCount ?: continue
@@ -433,6 +445,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         for (i in 0 until MAXT) { evB[i] *= 0.995; evN[i] *= 0.995; for (j in 0 until MAXT) evA[i][j] *= 0.995 }
         for (i in ev.types) { evB[i] += L; evN[i] += 1.0; for (j in ev.types) evA[i][j] += 1.0 }
         contactEvents++
+        // un lucru cu număr: ce legătură e între numărul LUI și câți am pierdut eu? (învăț ca pe un semn: „•”)
+        ev.num?.let { n -> if (n > 0) learnOp(op(NUM_SIGN), SignToken(NUM_SIGN, n, 0f, 0f, "•$n"), ev.before, max(0, after)) }
         evW = solveSmall(evA, evB, 0.5)
         refreshStats()
         log?.invoke("EPISOD: ${ev.types.joinToString { tn -> typeIndex.entries.firstOrNull { it.value == tn }?.let { thingName(it.key) } ?: "?" }}: ${ev.before} → $after (${"%+.2f".format(L)})")
@@ -614,54 +628,115 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val tau = horizons[hCur]
         val carriers = o.signs.mapNotNull { carrierOf(o, it) }.toSet()
         val margin = o.selfHalfW * 0.7f
-        data class Item(val xL: Float, val xR: Float, val dist: Float, val eff: Double, val label: String)
+        // un lucru de pe drum: un semn (efectul depinde de câți am ATUNCI), un lucru cu număr, sau un lucru oarecare
+        class Item(val xL: Float, val xR: Float, val dist: Float, val label: String, val sign: SignToken? = null,
+                   val num: Int? = null, val fixed: Double = 0.0) {
+            fun eff(cc: Double): Double = when {
+                sign != null -> effectOfSign(sign, cc)
+                num != null && op(NUM_SIGN).let { it.n >= 3 || it.bookHyp >= 0 || it.zeroed.isNotEmpty() } ->
+                    min(fixed, op(NUM_SIGN).predictLog(cc, num))   // ce știu despre numărul de pe el
+                else -> fixed
+            }
+        }
         val items = ArrayList<Item>()
         for (s in o.signs) {
             val d = o.selfTop - (carrierOf(o, s)?.yB ?: s.y)
-            if (d < -0.01f || d > 0.6f) continue
+            if (d < -0.01f || d > 0.9f) continue
             val (a, b) = signSpan(o, s)
-            items += Item(a, b, max(0f, d), effectOfSign(s, c), s.text)
+            items += Item(a, b, max(0f, d), s.text, sign = s)
         }
         for (t in o.things) {
             if (t in carriers) continue
             val d = o.selfTop - t.yB
-            if (d < -0.01f || d > 0.6f) continue
+            if (d < -0.01f || d > 0.9f) continue
             val pass = ((t.yB - t.yT) + (o.selfBottom - o.selfTop)) / descent
             val eff = effectOfThing(t.type, pass.coerceIn(0.1, 3.0))
             // lucrurile care se MIȘCĂ stânga-dreapta: unde vor fi când ajung la ele?
             val vx = lateralSpeed(o, t)
             val shift = (vx * (max(0f, d) / descent)).toFloat().coerceIn(-0.3f, 0.3f)
-            if (eff < 0) // pericol: îl evit și unde e acum, și unde va fi
-                items += Item(min(t.xL, t.xL + shift), max(t.xR, t.xR + shift), max(0f, d), eff, thingName(t.type) + if (abs(shift) > 0.03f) " (se mișcă)" else "")
-            else items += Item(t.xL + shift, t.xR + shift, max(0f, d), eff, thingName(t.type))
+            val name = thingName(t.type) + (t.num?.let { " $it" } ?: "") + if (abs(shift) > 0.03f) " (se mișcă)" else ""
+            if (eff < 0 || t.num != null) // pericol: îl evit și unde e acum, și unde va fi
+                items += Item(min(t.xL, t.xL + shift), max(t.xR, t.xR + shift), max(0f, d), name, num = t.num, fixed = eff)
+            else items += Item(t.xL + shift, t.xR + shift, max(0f, d), name, fixed = eff)
         }
 
-        fun score(x: Float): Double {
-            var s = -0.03 * abs(x - o.selfX)
-            // cartea: marginile sunt periculoase — mă țin spre mijloc dacă nu e ceva bun acolo
-            // (contează MARGINEA mulțimii, nu centrul ei: o mulțime mare e lată — cu centrul la 70% cade deja)
-            if (book?.edgesDangerous == true) {
-                val edge = abs(x - 0.5f) + o.selfHalfW            // cât de departe de mijloc ajunge marginea mea
-                val soft = edge - 0.36f; if (soft > 0) s -= 2.0 * soft
-                val hard = edge - 0.44f; if (hard > 0) s -= 12.0 * hard  // aici oamenii încep să cadă: nicio poartă nu merită
-            }
-            val travel = abs(x - o.selfX) / lateral
-            for (it in items) {
-                val ttc = it.dist / descent
-                val p = if (travel < 1e-3) x else o.selfX + (x - o.selfX) * min(1.0, ttc / travel).toFloat()
-                // un bonus contează doar dacă intru bine în el; un pericol contează și dacă doar îl ating
-                val inside = if (it.eff >= 0) p >= it.xL + o.selfHalfW * 0.25f && p <= it.xR - o.selfHalfW * 0.25f
-                else p >= it.xL - margin && p <= it.xR + margin
-                // pierderea doare mai mult decât un câștig egal (din carte)
-                if (inside) s += (if (it.eff < 0) it.eff * (book?.lossAversion ?: 1.0) else it.eff) * exp(-it.dist / tau)
-            }
-            return s
-        }
-
+        // ---------------- PLANUL: tot drumul văzut, rând cu rând (nu doar ce e în fața mea)
+        // stare = culoar; valoare = câți oameni prezic că am (ln) după rândul ăsta, mergând pe cel mai bun drum până acolo.
+        // Mai mulți oameni sunt mereu mai buni pentru ce urmează (porți, lupte), deci „cel mai bun” pe culoar e exact.
         val lanes = (0..12).map { 0.08f + it * (0.84f / 12f) }
-        val scored = lanes.map { it to score(it) }
-        val best = scored.maxByOrNull { it.second }!!
-        val curScore = score(target)
+        val nL = lanes.size
+        fun edgePen(x: Float): Double {
+            if (book?.edgesDangerous != true) return 0.0
+            val edge = abs(x - 0.5f) + o.selfHalfW
+            var p = 0.0
+            val soft = edge - 0.36f; if (soft > 0) p += 2.0 * soft
+            val hard = edge - 0.44f; if (hard > 0) p += 12.0 * hard
+            return p
+        }
+        fun hits(it: Item, x: Float): Boolean =
+            if (it.sign != null || it.fixed >= 0 && it.num == null) x >= it.xL + o.selfHalfW * 0.25f && x <= it.xR - o.selfHalfW * 0.25f
+            else x >= it.xL - margin && x <= it.xR + margin
+        // rânduri: lucruri la aproape aceeași distanță
+        val sorted = items.sortedBy { it.dist }
+        val rows = ArrayList<MutableList<Item>>()
+        for (it in sorted) if (rows.isEmpty() || it.dist - rows.last()[0].dist > 0.05f) rows += mutableListOf(it) else rows.last() += it
+        val la = (book?.lossAversion ?: 1.0)
+        var v = DoubleArray(nL) { i -> -0.03 * abs(lanes[i] - o.selfX) }    // valoarea drumului (mișcarea costă puțin)
+        var lc = DoubleArray(nL)                                            // ln(câți prezic că am) pe drumul ăla
+        val first = IntArray(nL) { it }
+        val back = ArrayList<IntArray>()
+        var tPrev = 0.0
+        // de unde pot ajunge la primul rând: din poziția mea, cât timp am până ajunge rândul la mine
+        for ((ri, row) in rows.withIndex()) {
+            val t = row[0].dist / descent
+            val reach = max((lateral * (t - tPrev)).toFloat() + 0.04f, if (ri == 0) 0.075f else 0f)
+            val nv = DoubleArray(nL) { Double.NEGATIVE_INFINITY }
+            val nlc = DoubleArray(nL)
+            val nb = IntArray(nL)
+            val nf = IntArray(nL)
+            for (j in 0 until nL) {
+                for (i in 0 until nL) {
+                    val fromX = if (ri == 0) o.selfX else lanes[i]
+                    if (ri == 0 && i != j) continue
+                    if (abs(lanes[j] - fromX) > reach) continue
+                    if (v[i] > nv[j]) { nv[j] = v[i]; nlc[j] = lc[i]; nb[j] = i; nf[j] = if (ri == 0) j else first[i] }
+                }
+                if (nv[j] == Double.NEGATIVE_INFINITY) continue
+                // efectul rândului pe culoarul j, cu câți oameni prezic că am atunci
+                val cc = c * exp(nlc[j].coerceIn(-10.0, 10.0))      // câți voi avea când ajung aici
+                val w = exp(-row[0].dist / (2.5 * tau))          // ce e departe e mai nesigur (poziții, mișcare)
+                var e = 0.0; var ev = 0.0
+                val gate = row.filter { it.sign != null && hits(it, lanes[j]) }.maxByOrNull { it.eff(cc) }
+                if (gate != null) { val f = gate.eff(cc); e += f; ev += f }
+                for (it in row) if (it.sign == null && hits(it, lanes[j])) { val f = it.eff(cc); e += f; ev += if (f < 0) f * la else f }
+                nlc[j] += e
+                nv[j] += ev * w - edgePen(lanes[j]) * 0.5
+            }
+            // primul rând: culoarul j e ales direct; dacă nu-l pot atinge, rămân unde pot
+            back += nb; v = nv; lc = nlc; for (j in 0 until nL) first[j] = nf[j]; tPrev = t
+        }
+        val score = DoubleArray(nL) { j -> if (v[j] == Double.NEGATIVE_INFINITY) Double.NEGATIVE_INFINITY else v[j] - edgePen(lanes[j]) }
+        if (rows.isEmpty()) for (j in 0 until nL) score[j] = -0.03 * abs(lanes[j] - o.selfX) - edgePen(lanes[j])
+        // cel mai bun drum: țintesc culoarul lui de la primul rând (acolo trebuie să fiu primul)
+        val bestEnd = score.indices.maxByOrNull { score[it] }!!
+        val goalLane = if (rows.isEmpty()) bestEnd else first[bestEnd]
+        val pathScore = score[bestEnd]
+        // drumul ales, pentru explicație
+        val path = IntArray(rows.size)
+        if (rows.isNotEmpty()) { var j = bestEnd; for (ri in rows.indices.reversed()) { path[ri] = j; j = back[ri][j] } }
+        val planText = rows.indices.take(4).mapNotNull { ri ->
+            val x = lanes[path[ri]]
+            val hit = rows[ri].filter { hits(it, x) }
+            val avoided = rows[ri].filter { !hits(it, x) && (it.fixed < -0.1 || it.num != null) }
+            when {
+                hit.isNotEmpty() -> hit.joinToString("+") { it.label }
+                avoided.isNotEmpty() -> "ocolesc " + avoided.first().label
+                else -> null
+            }
+        }
+        val best = lanes[goalLane] to pathScore
+        val scored = lanes.indices.map { lanes[it] to score[it] }
+        val curScore = scored.minByOrNull { abs(it.first - target) }!!.second
 
         // explorare: la început, uneori încearcă altă poziție (ca să afle ce fac lucrurile)
         val eps = 0.2 / (1.0 + levels / 3.0)
@@ -679,10 +754,9 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             target = best.first
             targetScore = best.second
         }
-        val seen = items.filter { it.dist < 0.45f }.sortedBy { it.dist }.take(4)
         lastReason = buildString {
             append("Număr ${stableCount ?: "?"}. ")
-            if (seen.isNotEmpty()) append(seen.joinToString(" · ") { "${it.label} ${signed(it.eff)}" }).append(". ")
+            if (planText.isNotEmpty()) append("Plan: ").append(planText.joinToString(" → ")).append(". ")
             append("Merg la ${(target * 100).toInt()}% (privesc ${"%.2f".format(tau)}).")
         }
         return RunnerPlan(target, lastReason)

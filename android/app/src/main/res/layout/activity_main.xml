@@ -223,6 +223,20 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- SALA DE ANTRENAMENT -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="🏋️ SALA DE ANTRENAMENT MARIX" />
+            <TextView
+                style="@style/Body"
+                android:textSize="13sp"
+                android:text="Un Count Masters simulat: MARIX repetă același nivel până îl trece curat, apoi urcă la unul mai greu. Ce învață aici folosește apoi în jocul real." />
+            <Button
+                android:id="@+id/btnGym"
+                style="@style/SmallBtn"
+                android:layout_marginTop="10dp"
+                android:text="Deschide sala" />
+        </LinearLayout>
+
         <!-- MEMORIA MARIX -->
         <LinearLayout style="@style/Card">
             <TextView style="@style/CardTitle" android:text="💾 MEMORIA MARIX (ce a învățat)" />
