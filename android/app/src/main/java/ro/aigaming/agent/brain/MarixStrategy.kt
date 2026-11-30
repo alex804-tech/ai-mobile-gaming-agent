@@ -309,7 +309,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             self.forget(); lastSelf = null; lastCountSeen = 0L; holding = false; lastBodyTry = 0L
             return Decision(listOf(Action.Release), "Nu-mi văd numărul de 15 s — poate nu sunt cine credeam. Mă redescopăr.", id, 0.5f, "explorez corpul")
         }
-        val ro = RunnerObs(now, me.cx, (me.xR - me.xL) / 2f, me.yT, me.yB, count, cleanThings(things, signs), signs)
+        val ro = RunnerObs(now, me.cx, (me.xR - me.xL) / 2f, me.yT, me.yB, count, cleanThings(things, signs, me), signs)
         var p = runner.step(ro)   // MARIX învață oricum (privește), chiar dacă nu el conduce
         if (neuralPilotOn) neural?.let { nn -> val tx = nn.step(ro); p = p.copy(targetX = tx, reason = "🧠 Rețeaua conduce: merg la ${(tx * 100).toInt()}%") }
         plan = p.reason
@@ -351,8 +351,11 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
      * Curățenie în ce „vede” MARIX (din imaginile „ochilor”): fundalul (pete uriașe), ce e în afara drumului
      * (gheață, pereți) și bucățile porților (sub un semn citit) NU sunt obstacole.
      */
-    private fun cleanThings(things: List<ro.aigaming.agent.marix.SeenThing>, signs: List<SignToken>): List<ro.aigaming.agent.marix.SeenThing> =
+    private fun cleanThings(things: List<ro.aigaming.agent.marix.SeenThing>, signs: List<SignToken>,
+                            me: MarixVision.SelfBlob): List<ro.aigaming.agent.marix.SeenThing> =
         things.filter { t ->
+            // umbrele și marginile mulțimii MELE (pete gri/închise chiar în mine) nu sunt obstacole
+            if (t.num == null && t.cx in me.xL..me.xR && t.yT >= me.yT - 0.02f && t.yB <= me.yB + 0.04f) return@filter false
             if (t.num != null) return@filter true
             val tw = t.xR - t.xL; val th = t.yB - t.yT
             if (tw > 0.55f || th > 0.2f) return@filter false                                   // fundal
