@@ -64,8 +64,8 @@ class GymActivity : Activity() {
         btn("1×") { speed = 1 }
         btn("10×") { speed = 10 }
         btn("MAX") { speed = -1 }
-        btn("−") { synchronized(lock) { gym.setTier(gym.tier - 1) } }
-        btn("+") { synchronized(lock) { gym.setTier(gym.tier + 1) } }
+        btn("−") { synchronized(lock) { gym.changeTier(gym.tier - 1) } }
+        btn("+") { synchronized(lock) { gym.changeTier(gym.tier + 1) } }
         root.addView(tvTop)
         root.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(tvReason)

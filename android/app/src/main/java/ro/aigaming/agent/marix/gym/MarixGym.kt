@@ -94,5 +94,5 @@ class MarixGym(val runner: MarixRunner, var tier: Int = 0, private var seed: Int
         return h.map { if (it.won) ln(1.0 + it.count) / ln(1.0 + max(1, it.ideal)) else 0.0 }.average()
     }
 
-    fun setTier(t: Int) { tier = t.coerceIn(0, 4); cleanStreak = 0; attempt = 1; seed++; restart() }
+    fun changeTier(t: Int) { tier = t.coerceIn(0, 4); cleanStreak = 0; attempt = 1; seed++; restart() }
 }
