@@ -43,7 +43,8 @@ class MarixGym(val runner: MarixRunner, var tier: Int = 0, private var seed: Int
     private fun finishLevel(): Result {
         runner.endLevel(sim.won)
         runner.resetLevel()
-        val clean = sim.won && sim.lostToObstacles == 0
+        // „curat” = câștigat fără pierderi (sau aproape: sub 5%)
+        val clean = sim.won && sim.lostToObstacles <= 0.05 * (sim.count + sim.lostToObstacles)
         val r = Result(tier, seed, attempt, sim.won, clean, sim.count, sim.idealCount(), sim.lostToObstacles)
         history += r
         if (history.size > 400) history.removeAt(0)

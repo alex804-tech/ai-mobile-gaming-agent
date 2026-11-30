@@ -709,7 +709,9 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                 val cc = c * exp(nlc[j].coerceIn(-10.0, 10.0))      // câți voi avea când ajung aici
                 val w = exp(-row[0].dist / (2.5 * tau))          // ce e departe e mai nesigur (poziții, mișcare)
                 var e = 0.0; var ev = 0.0
-                val gate = row.filter { it.sign != null && hits(it, lanes[j]) }.maxByOrNull { it.eff(cc) }
+                // printr-un rând de porți treci prin cea din dreptul tău (nu te strecori printre ele)
+                val gate = row.filter { it.sign != null && lanes[j] in it.xL - 0.03f..it.xR + 0.03f }
+                    .minByOrNull { abs((it.xL + it.xR) / 2f - lanes[j]) }
                 if (gate != null) { val f = gate.eff(cc); e += f; ev += f }
                 for (it in row) if (it.sign == null && hits(it, lanes[j])) { val f = it.eff(cc); e += f; ev += if (f < 0) f * la else f }
                 nlc[j] += e

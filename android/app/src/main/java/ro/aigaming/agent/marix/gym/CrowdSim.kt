@@ -45,7 +45,7 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
     val lateral = 0.75f                    // cât de repede mă pot muta stânga-dreapta (ecrane/s)
     val selfTop = 0.72f
     val selfH = 0.08f
-    val halfW: Float get() = min(0.25f, 0.035f + 0.0095f * sqrt(count.toFloat()))
+    val halfW: Float get() = min(0.18f, 0.035f + 0.008f * sqrt(count.toFloat()))
 
     private val rnd = Random(seed * 7919 + tier * 104729)
 
@@ -168,7 +168,8 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
             val ov = min(r, o.xR) - max(l, o.xL)
             val frac = (ov / (2 * halfW)).coerceIn(0f, 1f)
             when (o.kind) {
-                Kind.GATE -> if (x in o.xL..o.xR) {
+                Kind.GATE -> if (objs.filter { it.kind == Kind.GATE && abs(it.wy - o.wy) < 0.01f }.minByOrNull { abs(it.cx - x) } === o) {
+                    // ca în jocul real: treci prin poarta din dreptul tău (nu te poți strecura printre ele)
                     o.done = true; objs.filter { it.kind == Kind.GATE && abs(it.wy - o.wy) < 0.01f }.forEach { it.done = true }
                     val nc = apply(o.sym!!, o.num!!, count)
                     if (nc > count) gainedFromGates += nc - count
