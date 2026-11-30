@@ -87,9 +87,14 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         /** predicția unei ipoteze anume (de ex. cea din carte) */
         fun predictWith(h: Int, c: Double, nn: Int): Double = predH(h, c, nn)
 
+        /** știu sigur că semnul ăsta CREȘTE numărul (adună / înmulțește, din destule treceri) */
+        fun surelyIncreases(): Boolean = samples.size >= 5 &&
+            (hyp == H_ADD || hyp == H_MUL || (hyp == H_ADD_FREE && a > 0.2) || (hyp == H_MUL_FREE && b > 0.2))
+
         fun predictLog(c: Double, nn: Int): Double {
             // a mai murit toată armata într-o situație cel puțin la fel de bună => pericol de moarte
-            if (zeroed.any { (b0, n0) -> nn.toDouble() / max(1.0, c) >= n0.toDouble() / max(1, b0) }) return -3.0
+            // (dar nu un semn despre care știu sigur că mă CREȘTE: moartea de atunci a avut altă cauză)
+            if (!surelyIncreases() && zeroed.any { (b0, n0) -> nn.toDouble() / max(1.0, c) >= n0.toDouble() / max(1, b0) }) return -3.0
             return if (hyp < 0) 0.0 else predH(hyp, c, nn)
         }
 
@@ -791,7 +796,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         if (!won) openEvents.lastOrNull()?.let { ev -> if (!ev.tainted) learnEvent(ev, 0) }
         // nivel pierdut chiar după o poartă: poarta mi-a luat tot („-30” când aveam 10) — țin minte
         val lc = lastCrossed
-        if (!won && lc != null && lc.third > 0 && (prev?.time ?: 0L) - lc.second < 1500)
+        if (!won && lc != null && lc.third > 0 && (prev?.time ?: 0L) - lc.second < 600 && !op(lc.first.sym).surelyIncreases())
             learnOp(op(lc.first.sym), lc.first, lc.third, 0)
         lastCrossed = null
         openEvents.clear()

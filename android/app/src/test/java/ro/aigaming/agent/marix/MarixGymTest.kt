@@ -67,4 +67,24 @@ class MarixGymTest {
         println("SALĂ: reguli învățate: " + trained.rules().take(12).joinToString(" | "))
         assertTrue("antrenamentul ar trebui să ajute (înainte $s0, după $s1)", s1 > s0 + 0.15)
     }
+
+    /** Repetând ACELAȘI nivel, MARIX trebuie să-l joace mai bine (nu identic de fiecare dată). */
+    @Test
+    fun repeatingTheSameLevelImproves() {
+        val m = MarixRunner(Random(5)).apply { applyBook(cmBook) }
+        val firsts = ArrayList<Double>(); val lasts = ArrayList<Double>()
+        var clock = 0L
+        for (s in 0 until 8) {
+            val scores = (0 until 5).map {
+                val sim = CrowdSim(500 + s, 3)
+                while (!sim.finished) { clock += 50; sim.step(m.step(sim.observe().copy(time = clock)).targetX) }
+                m.endLevel(sim.won); m.resetLevel(); clock += 1000
+                if (sim.won) ln(1.0 + sim.count) else 0.0
+            }
+            println("REPETARE nivel ${500 + s}: " + scores.joinToString(" → ") { "%.2f".format(it) })
+            firsts += scores.first(); lasts += scores.last()
+        }
+        println("REPETARE: prima încercare ${"%.2f".format(firsts.average())}, a cincea ${"%.2f".format(lasts.average())}")
+        assertTrue("repetarea ar trebui să ajute", lasts.average() >= firsts.average())
+    }
 }
