@@ -28,6 +28,8 @@ class DevCommandReceiver : BroadcastReceiver() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     .putExtra("auto_capture", true))
             cmd == "autoplay_on" -> AgentEngine.setAutoplay(context, true)
+            cmd == "eyes_on" -> ro.aigaming.agent.brain.MarixStrategy.debugEyes = true
+            cmd == "eyes_off" -> ro.aigaming.agent.brain.MarixStrategy.debugEyes = false
             cmd == "pilot_on" -> ro.aigaming.agent.brain.MarixStrategy.neuralPilotOn = true
             cmd == "pilot_off" -> ro.aigaming.agent.brain.MarixStrategy.neuralPilotOn = false
             cmd == "autoplay_off" -> AgentEngine.setAutoplay(context, false)

@@ -629,6 +629,16 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     /** Efectul învățat al trecerii printr-un lucru (ln al schimbării numărului), pentru teste/explicații. */
     fun thingEffect(type: String, passSec: Double = 0.6): Double = typeIndex[type]?.let { perPass(it, passSec) } ?: 0.0
 
+    /** ce crede MARIX ACUM despre un lucru (carte + experiență) — pentru „ochii lui MARIX” */
+    fun believedEffect(type: String, num: Int?): Double {
+        val c = (stableCount ?: 10).toDouble().coerceAtLeast(1.0)
+        val base = effectOfThing(type, 0.6)
+        if (num == null) return base
+        if (book?.thingEffect(type)?.let { it >= 0 } == true) return base
+        return op(NUM_SIGN).predictLog(c, num)
+    }
+    fun believedSign(s: SignToken): Double = effectOfSign(s, (stableCount ?: 10).toDouble().coerceAtLeast(1.0))
+
     /** Viteza laterală a unui lucru (ecrane/s), din cadrul anterior: același tip, aproape, puțin mai jos. */
     private fun lateralSpeed(o: RunnerObs, t: SeenThing): Double {
         val p = prev ?: return 0.0

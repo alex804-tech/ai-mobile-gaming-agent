@@ -38,6 +38,8 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     companion object {
         /** experiment: pilotul neuronal (antrenat în sală) conduce în jocul real; MARIX doar privește și învață */
         @Volatile var neuralPilotOn = false
+        /** „ochii lui MARIX”: salvează imagini cu ce vede și ce crede (pentru depanare) */
+        @Volatile var debugEyes = false
     }
     private val neural: ro.aigaming.agent.marix.gym.NeuralPilot? = runCatching {
         ro.aigaming.agent.marix.gym.NeuralPilot(memory.appContext.assets.open("pilot/count_masters.bin").readBytes())
@@ -307,6 +309,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         var p = runner.step(ro)   // MARIX învață oricum (privește), chiar dacă nu el conduce
         if (neuralPilotOn) neural?.let { nn -> val tx = nn.step(ro); p = p.copy(targetX = tx, reason = "🧠 Rețeaua conduce: merg la ${(tx * 100).toInt()}%") }
         plan = p.reason
+        if (debugEyes && now - lastEyes > 200) { lastEyes = now; runCatching { saveEyes(frame, me, things, signs, p, count) } }
 
         // motorul: mută degetul ca „eu” să ajung la țintă (câștigul învățat de MarixSelf)
         if (!holding) {
@@ -340,6 +343,48 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
      * personaj cu „viață”. Îl marchez („…n”), ca MARIX să învețe separat ce face. Marcajul „ține” cât timp lucrul
      * coboară spre mine (OCR-ul nu citește numărul în fiecare cadru).
      */
+    private var lastEyes = 0L
+    private var eyesN = 0
+    /** O imagine: captura reală + dreptunghiuri peste ce vede MARIX (roșu = pericol, verde = bun, gri = nimic), ținta lui. */
+    private fun saveEyes(frame: Frame, me: MarixVision.SelfBlob, things: List<ro.aigaming.agent.marix.SeenThing>,
+                         signs: List<SignToken>, p: ro.aigaming.agent.marix.RunnerPlan, count: Int?) {
+        val W = 432; val H = (W * frame.screenHeight / frame.screenWidth.toFloat()).toInt()
+        val bmp = android.graphics.Bitmap.createScaledBitmap(frame.bitmap, W, H, true).copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        val c = android.graphics.Canvas(bmp)
+        val st = android.graphics.Paint().apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 3f }
+        val tx = android.graphics.Paint().apply { textSize = 15f; isFakeBoldText = true; isAntiAlias = true }
+        val bg = android.graphics.Paint().apply { color = android.graphics.Color.argb(170, 0, 0, 0) }
+        for (t in things) {
+            val e = runner.believedEffect(t.type, t.num)
+            st.color = when { e < -0.05 -> android.graphics.Color.RED; e > 0.05 -> android.graphics.Color.GREEN; else -> android.graphics.Color.LTGRAY }
+            c.drawRect(t.xL * W, t.yT * H, t.xR * W, t.yB * H, st)
+            if (t.num != null || e < -0.05) {
+                val label = (t.num?.let { "$it " } ?: "") + "%.1f".format(e)
+                tx.color = st.color
+                c.drawRect(t.xL * W, t.yT * H - 16f, t.xL * W + tx.measureText(label) + 4f, t.yT * H, bg)
+                c.drawText(label, t.xL * W + 2f, t.yT * H - 3f, tx)
+            }
+        }
+        for (s in signs) {
+            val e = runner.believedSign(s)
+            tx.color = if (e >= 0) android.graphics.Color.GREEN else android.graphics.Color.rgb(255, 140, 0)
+            val label = "${s.text} ${"%+.1f".format(e)}"
+            c.drawRect(s.x * W - 4f, s.y * H - 16f, s.x * W + tx.measureText(label), s.y * H + 2f, bg)
+            c.drawText(label, s.x * W, s.y * H - 2f, tx)
+        }
+        st.color = android.graphics.Color.CYAN
+        c.drawRect(me.xL * W, me.yT * H, me.xR * W, me.yB * H, st)
+        st.color = android.graphics.Color.YELLOW; st.strokeWidth = 4f
+        c.drawLine(p.targetX * W, me.yT * H - 120f, p.targetX * W, me.yB * H, st)
+        tx.color = android.graphics.Color.WHITE; tx.textSize = 13f
+        c.drawRect(0f, 0f, W.toFloat(), 40f, bg)
+        val r = "eu=${count ?: "?"}  " + p.reason
+        c.drawText(r.take(60), 4f, 15f, tx); c.drawText(r.drop(60).take(60), 4f, 32f, tx)
+        val dir = java.io.File(memory.appContext.getExternalFilesDir(null), "eyes").apply { mkdirs() }
+        java.io.FileOutputStream(java.io.File(dir, "e%04d.jpg".format(eyesN++ % 900))).use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, it) }
+        bmp.recycle()
+    }
+
     private class Numbered(var cx: Float, var yB: Float, var t: Long, var n: Int)
     private var lastCountRead: Int? = null
     private val numbered = ArrayList<Numbered>()
