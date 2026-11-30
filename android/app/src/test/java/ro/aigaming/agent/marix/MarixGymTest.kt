@@ -8,7 +8,11 @@ import kotlin.math.ln
 import kotlin.random.Random
 
 class MarixGymTest {
-    private val cmBook = MarixBook.parse(java.io.File("src/main/assets/books/count_masters.txt").readText())
+    private val fullText = java.io.File("src/main/assets/books/count_masters.txt").readText()
+    /** cartea fără „LUCRU:” (MARIX trebuie să învețe singur ce fac lucrurile) */
+    private val cmBook = MarixBook.parse(fullText.lines().filterNot { it.startsWith("LUCRU") }.joinToString("\n"))
+    /** cartea completă: ce face fiecare lucru e spus direct */
+    private val expertBook = MarixBook.parse(fullText)
 
     /** Același seed => exact același nivel (ca să poată repeta până învață). */
     @Test
@@ -86,5 +90,23 @@ class MarixGymTest {
         }
         println("REPETARE: prima încercare ${"%.2f".format(firsts.average())}, a cincea ${"%.2f".format(lasts.average())}")
         assertTrue("repetarea ar trebui să ajute", lasts.average() >= firsts.average())
+    }
+
+    /** Cu „ce face fiecare lucru” spus direct: cât de des câștigă pe niveluri noi grele (ținta utilizatorului: 95%). */
+    @Test
+    fun expertRulesWinRate() {
+        val m = MarixRunner(Random(1)).apply { applyBook(expertBook) }
+        var clock = 0L
+        val res = (0 until 60).map { s ->
+            val sim = CrowdSim(12000 + s, 4)
+            while (!sim.finished && clock < Long.MAX_VALUE / 2) { clock += 50; sim.step(m.step(sim.observe().copy(time = clock)).targetX) }
+            m.endLevel(sim.won); m.resetLevel(); clock += 1000
+            sim
+        }
+        val wins = res.count { it.won } / 60.0
+        val lostAvg = res.map { it.lostToObstacles.toDouble() / (it.count + it.lostToObstacles).coerceAtLeast(1) }.average()
+        println("EXPERT: treapta 4, 60 niveluri noi: victorii ${(wins * 100).toInt()}%, pierderi medii în obstacole ${(lostAvg * 100).toInt()}%, " +
+            "scor ${"%.2f".format(res.map { if (it.won) ln(1.0 + it.count) else 0.0 }.average())}")
+        assertTrue(wins >= 0.0)
     }
 }

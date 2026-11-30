@@ -600,6 +600,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     }
 
     private fun effectOfThing(type: String, passSec: Double): Double {
+        // cartea spune direct ce face lucrul ăsta: nu mai ghicesc
+        book?.thingEffect(type)?.let { return it }
         val i = typeIndex[type]
         val seen = if (i == null) 0.0 else expTotal[i]
         // un fel nou al unui lucru cunoscut („roșu cu număr”, „roșu lat”) pornește de la ce știu despre „roșu”:
@@ -647,9 +649,11 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val margin = o.selfHalfW * 0.7f
         // un lucru de pe drum: un semn (efectul depinde de câți am ATUNCI), un lucru cu număr, sau un lucru oarecare
         class Item(val xL: Float, val xR: Float, val dist: Float, val label: String, val sign: SignToken? = null,
-                   val num: Int? = null, val fixed: Double = 0.0) {
+                   val num: Int? = null, val fixed: Double = 0.0, val label0: String = "") {
             fun eff(cc: Double): Double = when {
                 sign != null -> effectOfSign(sign, cc)
+                // un lucru cu număr: lupta mă costă cât are el (cartea / experiența), nu „un pericol oarecare”
+                num != null && book?.thingEffect(label0) != null -> if (fixed >= 0) fixed else op(NUM_SIGN).predictLog(cc, num)
                 num != null && op(NUM_SIGN).let { it.n >= 3 || it.bookHyp >= 0 || it.zeroed.isNotEmpty() } ->
                     min(fixed, op(NUM_SIGN).predictLog(cc, num))   // ce știu despre numărul de pe el
                 else -> fixed
@@ -673,7 +677,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             val shift = (vx * (max(0f, d) / descent)).toFloat().coerceIn(-0.3f, 0.3f)
             val name = thingName(t.type) + (t.num?.let { " $it" } ?: "") + if (abs(shift) > 0.03f) " (se mișcă)" else ""
             if (eff < 0 || t.num != null) // pericol: îl evit și unde e acum, și unde va fi
-                items += Item(min(t.xL, t.xL + shift), max(t.xR, t.xR + shift), max(0f, d), name, num = t.num, fixed = eff)
+                items += Item(min(t.xL, t.xL + shift), max(t.xR, t.xR + shift), max(0f, d), name, num = t.num, fixed = eff, label0 = t.type)
             else items += Item(t.xL + shift, t.xR + shift, max(0f, d), name, fixed = eff)
         }
 
@@ -767,7 +771,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val curScore = scored.minByOrNull { abs(it.first - target) }!!.second
 
         // explorare: la început, uneori încearcă altă poziție (ca să afle ce fac lucrurile)
-        val eps = 0.2 / (1.0 + levels / 3.0)
+        val eps = if (book?.thingRules?.isNotEmpty() == true) 0.0 else 0.2 / (1.0 + levels / 3.0)   // cu reguli date direct: fără experimente
         if (o.time >= exploreUntil && items.isNotEmpty() && rnd.nextDouble() < eps * 0.05) {
             val safe = scored.filter { it.second >= best.second - 0.3 }.map { it.first }   // explorez doar printre variantele sigure
             target = safe[rnd.nextInt(safe.size)]
