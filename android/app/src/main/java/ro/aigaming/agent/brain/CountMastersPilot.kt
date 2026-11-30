@@ -27,7 +27,9 @@ class CountMastersPilot {
     var reason = ""; private set
 
     fun step(w: Int, h: Int, hH: FloatArray, hS: FloatArray, hV: FloatArray, me: MarixVision.SelfBlob,
-             signs: List<SignToken>, gateGain: (SignToken) -> Double, skip: FloatArray?): Float {
+             signs: List<SignToken>, gateGain: (SignToken) -> Double, skip: FloatArray?, selfBuckets: Set<Int> = emptySet()): Float {
+        // culoarea MEA (skinul se poate schimba: verde, roz, mov…) nu e niciodată pericol — nici stropii oamenilor mei
+        val mine = BooleanArray(24).also { a -> for (b in selfBuckets) for (k in -1..1) a[(b + k + 24) % 24] = true }
         // zona privită: de la ~0,42 ecrane în fața mea până la baza mea (ce mă atinge ACUM contează și el)
         y0 = max(0.12f, me.yT - 0.42f); y1 = min(0.98f, me.yB)
         val d = Array(ROWS) { FloatArray(COLS) }
@@ -51,6 +53,7 @@ class CountMastersPilot {
                 if (fx in me.xL..me.xR && fy in me.yT..me.yB) continue
                 val i = y * w + x
                 val hh = hH[i]; val s = hS[i]; val v = hV[i]
+                if (s >= 0.3f && mine[((hh / 15f).toInt()).coerceIn(0, 23)]) continue
                 val bad = when {
                     s >= 0.38f && v >= 0.25f && (hh < 40f || hh > 255f) -> true        // roșu, portocaliu, roz, mov, magenta
                     s < 0.25f && v < roadV - 0.28f && v < 0.55f -> true                  // gri închis / negru (ciocane, stâlpi)

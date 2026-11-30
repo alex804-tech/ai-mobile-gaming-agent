@@ -315,7 +315,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         var p = runner.step(ro)   // MARIX învață oricum (privește), chiar dacă nu el conduce
         if (neuralPilotOn) neural?.let { nn -> val tx = nn.step(ro); p = p.copy(targetX = tx, reason = "🧠 Rețeaua conduce: merg la ${(tx * 100).toInt()}%") }
         else if (directOn && ctx.packageName == "freeplay.crowdrun.com") {
-            val tx = direct.step(frame.width, frame.height, hH, hS, hV, me, signs, { runner.believedSign(it) }, skip)
+            val tx = direct.step(frame.width, frame.height, hH, hS, hV, me, signs, { runner.believedSign(it) }, skip, self.buckets)
             p = p.copy(targetX = tx, reason = "Număr ${count ?: "?"}. " + direct.reason)
         }
         plan = p.reason
