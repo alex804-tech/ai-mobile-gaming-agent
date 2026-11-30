@@ -626,6 +626,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         return if (abs(v) < 0.05) 0.0 else v.coerceIn(-1.0, 1.0)
     }
 
+    /** ultimul plan, pe larg (pentru depanare) */
+    var debugPlan = ""
     private fun choose(o: RunnerObs): RunnerPlan {
         val c = (stableCount ?: 10).toDouble().coerceAtLeast(1.0)
         val tau = horizons[hCur]
@@ -746,6 +748,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                 else -> null
             }
         }
+        debugPlan = "rânduri=${rows.size} [" + rows.joinToString("; ") { r -> r.joinToString(",") { "${it.label}@${"%.2f".format(it.dist)}" } } +
+            "] scor=" + lanes.indices.joinToString(" ") { "${(lanes[it] * 100).toInt()}:${"%.2f".format(score[it])}/${(lanes[first[it]] * 100).toInt()}" }
         val best = lanes[goalLane] to pathScore
         val scored = lanes.indices.map { lanes[it] to score[it] }
         val curScore = scored.minByOrNull { abs(it.first - target) }!!.second

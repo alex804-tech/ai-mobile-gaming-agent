@@ -30,7 +30,7 @@ class MarixGymTest {
             val signs = listOf(SignToken('X', 3, 0.27f, 0.54f, "x3"), SignToken('+', 5, 0.72f, 0.54f, "+5"))
             var plan: RunnerPlan? = null
             for (t in 0 until 4) plan = m.step(RunnerObs(1000L + t * 50, 0.5f, 0.06f, 0.72f, 0.8f, 10, things, signs))
-            println("PLAN: ${plan!!.reason}")
+            println("PLAN: ${plan!!.reason} || ${m.debugPlan}")
             if (plan.targetX < 0.45f) left++
         }
         assertTrue("ar trebui să aleagă x3 (10→30 > 25), nu +5 (15 < 25): $left/6", left >= 5)
@@ -63,6 +63,7 @@ class MarixGymTest {
         println("SALĂ: 250 niveluri în ${ms} ms (treapta ajunsă ${gym.tier}, curate ${played.count { it.clean }}, câștigate ${played.count { it.won }})")
         println("SALĂ: pe niveluri noi (treapta 4) — fără antrenament scor ${"%.2f".format(s0)} / victorii ${(w0 * 100).toInt()}%, " +
             "după antrenament scor ${"%.2f".format(s1)} / victorii ${(w1 * 100).toInt()}%")
+        println("SALĂ: exemple „-”: " + trained.ops['-']?.samples?.take(15) + " „•”: " + trained.ops['•']?.samples?.take(15))
         println("SALĂ: reguli învățate: " + trained.rules().take(12).joinToString(" | "))
         assertTrue("antrenamentul ar trebui să ajute (înainte $s0, după $s1)", s1 > s0 + 0.15)
     }
