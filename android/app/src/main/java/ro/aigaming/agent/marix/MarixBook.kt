@@ -33,6 +33,8 @@ class MarixBook(
     val edgesDangerous: Boolean = false,
     /** „LUCRU: tipare = efect”: ce face fiecare lucru, spus direct (în ordine; primul tipar care se potrivește câștigă) */
     val thingRules: List<Pair<Regex, Double>> = emptyList(),
+    /** „RAMPĂ: tipare”: lucrurile pe care sari (peste ce urmează imediat după ele) */
+    val rampTypes: List<Regex> = emptyList(),
 ) {
     /** efectul spus direct de carte pentru un tip de lucru (ln al schimbării), sau null dacă nu spune nimic */
     fun thingEffect(type: String): Double? = thingRules.firstOrNull { it.first.matches(type) }?.second
@@ -49,6 +51,7 @@ class MarixBook(
             val signs = HashMap<Char, Int>(); val good = HashSet<String>(); val bad = HashSet<String>()
             var prudent = false; var loss = 1.0; var corner = false; var selfNum = false; var edges = false
             val rules = ArrayList<Pair<Regex, Double>>()
+            val ramps = ArrayList<Regex>()
             for (raw in text.lines()) {
                 val l = raw.trim()
                 if (l.isEmpty() || l.startsWith("#")) continue
@@ -66,6 +69,8 @@ class MarixBook(
                     head == "BUTON RĂU" || head == "BUTON RAU" -> bad += list()
                     head == "PRUDENT" -> prudent = true
                     head == "MARGINI" -> edges = body.lowercase().contains("pericul")
+                    head == "RAMPĂ" || head == "RAMPA" -> for (pat in body.split(Regex("\\s+")).filter { it.isNotBlank() })
+                        ramps += Regex(pat.split('*').joinToString(".*") { Regex.escape(it) })
                     head == "LUCRU" && body.contains('=') -> {
                         // tipare cu „*” (orice): „c6* c7 = 0”, „*+0* = -0.9”
                         val eff = body.substringAfter('=').trim().split(Regex("\\s+"))[0].replace(',', '.').toDoubleOrNull()
@@ -89,7 +94,7 @@ class MarixBook(
                     }
                 }
             }
-            return MarixBook(name, type, pk, kw, desc, signs, good, bad, prudent, loss, corner, selfNum, edges, rules)
+            return MarixBook(name, type, pk, kw, desc, signs, good, bad, prudent, loss, corner, selfNum, edges, rules, ramps)
         }
 
         /** Combină cartea generală cu cartea jocului (cea a jocului are prioritate). */
@@ -101,7 +106,7 @@ class MarixBook(
                 (general.badButtons + game.badButtons) - game.goodButtons,
                 game.prudent || general.prudent, maxOf(game.lossAversion, general.lossAversion),
                 game.windowCornerCloses || general.windowCornerCloses, game.selfHasNumber || general.selfHasNumber, game.edgesDangerous || general.edgesDangerous,
-                game.thingRules + general.thingRules)
+                game.thingRules + general.thingRules, game.rampTypes + general.rampTypes)
         }
     }
 }

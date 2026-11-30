@@ -40,6 +40,7 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
     var lostToObstacles = 0; private set   // câți oameni am pierdut în obstacole/lupte/margini
     var gainedFromGates = 0; private set
     val events = ArrayList<String>()       // ce s-a întâmplat (pentru ecran)
+    private var airUntil = -1f             // după o rampă: în aer (sar peste ce urmează)
 
     val speed = 0.32f                      // cât de repede vine drumul (ecrane/s)
     val lateral = 0.75f                    // cât de repede mă pot muta stânga-dreapta (ecrane/s)
@@ -184,7 +185,7 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
                     events += "${o.sym}${o.num}: $count → $nc"
                     count = nc
                 }
-                Kind.SPIKES, Kind.WALL, Kind.BAR, Kind.HAMMER, Kind.SAW -> if (frac > 0f) {
+                Kind.SPIKES, Kind.WALL, Kind.BAR, Kind.HAMMER, Kind.SAW -> if (frac > 0f && pos > airUntil) {
                     o.done = true
                     val k = when (o.kind) { Kind.SPIKES -> 0.55f; Kind.WALL -> 0.7f; Kind.BAR -> 0.6f; Kind.SAW -> 0.6f; else -> 0.5f }
                     val lost = max(1, (count * k * frac).toInt())
@@ -195,7 +196,7 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
                     val n = o.num!!
                     lose(min(count, n), "luptă cu ${o.num}: −${min(count, n)}")
                 }
-                Kind.RAMP -> if (frac > 0.3f) { o.done = true }
+                Kind.RAMP -> if (frac > 0.3f) { o.done = true; airUntil = pos + 0.3f; events += "rampă: sar!" }
             }
             if (count <= 0) break
         }

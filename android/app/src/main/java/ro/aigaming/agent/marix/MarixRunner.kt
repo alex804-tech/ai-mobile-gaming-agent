@@ -681,7 +681,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             val reach = if (t.num != null && eff < 0) 0.08f else 0f
             if (eff < 0 || t.num != null) // pericol: îl evit și unde e acum, și unde va fi
                 items += Item(min(t.xL, t.xL + shift) - reach, max(t.xR, t.xR + shift) + reach, max(0f, d), name, num = t.num, fixed = eff, label0 = t.type)
-            else items += Item(t.xL + shift, t.xR + shift, max(0f, d), name, fixed = eff)
+            else items += Item(t.xL + shift, t.xR + shift, max(0f, d), name, fixed = eff, label0 = t.type)
         }
 
         // ---------------- PLANUL: tot drumul văzut, rând cu rând (nu doar ce e în fața mea)
@@ -741,7 +741,15 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                         else null
                     if (gate != null) { val f = gate.eff(cc); e += f; ev += f }
                 }
-                for (it in row) if (it.sign == null && hits(it, lanes[j])) { val f = it.eff(cc); e += f; ev += if (f < 0) f * la else f }
+                // rampa (cartea: „RAMPĂ”): dacă am urcat pe ea puțin mai devreme pe culoarul ăsta, sar peste ce urmează
+                val jumping = book?.rampTypes?.isNotEmpty() == true && rows.take(ri + 1).any { r2 ->
+                    row[0].dist - r2[0].dist in 0f..0.3f && r2.any { r -> book!!.rampTypes.any { rt -> rt.matches(r.label0) } && lanes[j] in r.xL..r.xR }
+                }
+                for (it in row) if (it.sign == null && hits(it, lanes[j])) {
+                    val f = it.eff(cc)
+                    if (f < 0 && jumping && it.num == null) continue
+                    e += f; ev += if (f < 0) f * la else f
+                }
                 nlc[j] += e
                 nv[j] += ev * w - edgePen(lanes[j]) * 0.5
             }
