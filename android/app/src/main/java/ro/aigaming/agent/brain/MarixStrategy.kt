@@ -296,6 +296,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
                 if (d < bestD) { bestD = d; count = t.toIntOrNull() }
             }
         }
+        if (count != null) lastCountRead = count
         // test de sănătate: dacă nu-mi văd numărul de mult timp cât conduc, probabil nu sunt cine cred că sunt
         if (count != null || lastCountSeen == 0L) lastCountSeen = now
         if (now - lastCountSeen > 15000 && now - lastControlStart > 15000) {
@@ -340,6 +341,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
      * coboară spre mine (OCR-ul nu citește numărul în fiecare cadru).
      */
     private class Numbered(var cx: Float, var yB: Float, var t: Long, var n: Int)
+    private var lastCountRead: Int? = null
     private val numbered = ArrayList<Numbered>()
     private fun withNumbers(things: List<ro.aigaming.agent.marix.SeenThing>, any: Reading?, me: MarixVision.SelfBlob,
                             now: Long, w: Float, h: Float): List<ro.aigaming.agent.marix.SeenThing> {
@@ -354,7 +356,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         return things.map { t ->
             val byNumber = digits.firstOrNull { wd ->
                 wd.box.exactCenterX() / w in t.xL - 0.03f..t.xR + 0.03f && wd.box.exactCenterY() / h in t.yT - 0.10f..t.yT + 0.04f
-            }?.text?.trim()?.toIntOrNull()
+            }?.text?.trim()?.toIntOrNull()?.takeIf { it >= 1 && abs(it - (lastCountRead ?: -99)) > 1 }   // nu „0” și nu numărul MEU citit în altă parte
             val remembered = numbered.firstOrNull { abs(it.cx - t.cx) < 0.08f && t.yB in it.yB - 0.03f..it.yB + 0.15f }
             if (byNumber != null || remembered != null) {
                 // numărul CEL MAI MARE văzut pe el: în luptă bula scade (52 → 20 → 0), dar el avea 52 când a început
