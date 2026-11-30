@@ -669,7 +669,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         for (t in o.things) {
             if (t in carriers) continue
             val d = o.selfTop - t.yB
-            if (d < -0.01f || d > 0.9f) continue
+            // ce mă atinge ACUM (a trecut de vârful meu, dar încă e în dreptul meu) contează și el: altfel mă mut în el
+            if (d > 0.9f || t.yT > o.selfBottom) continue
             val pass = ((t.yB - t.yT) + (o.selfBottom - o.selfTop)) / descent
             val eff = effectOfThing(t.type, pass.coerceIn(0.1, 3.0))
             // lucrurile care se MIȘCĂ stânga-dreapta: unde vor fi când ajung la ele?
