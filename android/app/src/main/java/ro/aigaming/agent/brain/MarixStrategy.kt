@@ -35,6 +35,13 @@ import kotlin.math.sin
  * Siguranța (niciodată butoane cu bani) e singura regulă fixă.
  */
 class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory) {
+    companion object {
+        /** experiment: pilotul neuronal (antrenat în sală) conduce în jocul real; MARIX doar privește și învață */
+        @Volatile var neuralPilotOn = false
+    }
+    private val neural: ro.aigaming.agent.marix.gym.NeuralPilot? = runCatching {
+        ro.aigaming.agent.marix.gym.NeuralPilot(memory.appContext.assets.open("pilot/count_masters.bin").readBytes())
+    }.getOrNull()
     override val id = "marix"
     override val title = "MARIX (AI propriu, învață singur)"
     override val description = "Descoperă singur ce controlează, ce fac lucrurile și semnele din joc, ce butoane duc mai departe " +
@@ -295,7 +302,9 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             self.forget(); lastSelf = null; lastCountSeen = 0L; holding = false; lastBodyTry = 0L
             return Decision(listOf(Action.Release), "Nu-mi văd numărul de 15 s — poate nu sunt cine credeam. Mă redescopăr.", id, 0.5f, "explorez corpul")
         }
-        val p = runner.step(RunnerObs(now, me.cx, (me.xR - me.xL) / 2f, me.yT, me.yB, count, things, signs))
+        val ro = RunnerObs(now, me.cx, (me.xR - me.xL) / 2f, me.yT, me.yB, count, things, signs)
+        var p = runner.step(ro)   // MARIX învață oricum (privește), chiar dacă nu el conduce
+        if (neuralPilotOn) neural?.let { nn -> val tx = nn.step(ro); p = p.copy(targetX = tx, reason = "🧠 Rețeaua conduce: merg la ${(tx * 100).toInt()}%") }
         plan = p.reason
 
         // motorul: mută degetul ca „eu” să ajung la țintă (câștigul învățat de MarixSelf)
