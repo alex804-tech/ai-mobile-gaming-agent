@@ -10,7 +10,7 @@ import kotlin.math.ln
 import kotlin.random.Random
 
 class NeuralPilotTest {
-    private val bytes = File("src/main/assets/pilot/count_masters.bin").readBytes()
+    private val bytes = File("src/test/resources/pilot_count_masters.bin").readBytes()
 
     /** Rețeaua din Kotlin dă EXACT ce a dat la antrenare (aceleași trăsături, aceleași calcule). */
     @Test
