@@ -315,7 +315,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         var p = runner.step(ro)   // MARIX învață oricum (privește), chiar dacă nu el conduce
         if (neuralPilotOn) neural?.let { nn -> val tx = nn.step(ro); p = p.copy(targetX = tx, reason = "🧠 Rețeaua conduce: merg la ${(tx * 100).toInt()}%") }
         else if (directOn && ctx.packageName == "freeplay.crowdrun.com") {
-            val tx = direct.step(frame.width, frame.height, hH, hS, hV, me, signs, { runner.believedSign(it) }, skip, self.buckets)
+            val tx = direct.step(frame.width, frame.height, hH, hS, hV, me, signs, { runner.believedSign(it) }, skip, self.buckets, now, runner.descent)
             p = p.copy(targetX = tx, reason = "Număr ${count ?: "?"}. " + direct.reason)
         }
         plan = p.reason
@@ -408,6 +408,12 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             for (r in 0 until rows) for (cc in 0 until cols) {
                 val v = direct.danger[r][cc]; if (v < 0.03f) continue
                 dp.color = android.graphics.Color.argb((60 + 160 * kotlin.math.min(1f, v * 4f)).toInt(), 255, 0, 0)
+                val yA = (direct.y0 + (direct.y1 - direct.y0) * r / rows) * H; val yB2 = (direct.y0 + (direct.y1 - direct.y0) * (r + 1) / rows) * H
+                c.drawRect(cc * W / cols.toFloat(), yA, (cc + 1) * W / cols.toFloat(), yB2, dp)
+            }
+            for (r in 0 until rows) for (cc in 0 until cols) {
+                val v = direct.ramp[r][cc]; if (v < 0.1f) continue
+                dp.color = android.graphics.Color.argb(150, 255, 230, 0)
                 val yA = (direct.y0 + (direct.y1 - direct.y0) * r / rows) * H; val yB2 = (direct.y0 + (direct.y1 - direct.y0) * (r + 1) / rows) * H
                 c.drawRect(cc * W / cols.toFloat(), yA, (cc + 1) * W / cols.toFloat(), yB2, dp)
             }
