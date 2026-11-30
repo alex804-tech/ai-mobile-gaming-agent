@@ -25,6 +25,8 @@ class MarixGym(val runner: MarixRunner, var tier: Int = 0, private var seed: Int
     var maxRepeats = 4
     var toPromote = 3
     private var clock = 0L                     // timpul pentru MARIX (continuă de la un nivel la altul)
+    /** dacă e setat, conduce rețeaua neuronală (MARIX doar privește) */
+    @Volatile var pilot: NeuralPilot? = null
 
     data class Result(val tier: Int, val seed: Int, val attempt: Int, val won: Boolean, val clean: Boolean,
                       val count: Int, val ideal: Int, val lost: Int)
@@ -33,16 +35,22 @@ class MarixGym(val runner: MarixRunner, var tier: Int = 0, private var seed: Int
     fun tick(): Result? {
         clock += 50
         val o = sim.observe().copy(time = clock)
-        val plan = runner.step(o)
-        lastReason = plan.reason
-        sim.step(plan.targetX)
+        val p = pilot
+        if (p != null) {
+            val tx = p.step(o)
+            lastReason = "🧠 Rețeaua: merg la ${(tx * 100).toInt()}%"
+            sim.step(tx)
+        } else {
+            val plan = runner.step(o)
+            lastReason = plan.reason
+            sim.step(plan.targetX)
+        }
         if (!sim.finished) return null
         return finishLevel()
     }
 
     private fun finishLevel(): Result {
-        runner.endLevel(sim.won)
-        runner.resetLevel()
+        if (pilot != null) pilot?.reset() else { runner.endLevel(sim.won); runner.resetLevel() }
         // „curat” = câștigat fără pierderi (sau aproape: sub 5%)
         val clean = sim.won && sim.lostToObstacles <= 0.05 * (sim.count + sim.lostToObstacles)
         val r = Result(tier, seed, attempt, sim.won, clean, sim.count, sim.idealCount(), sim.lostToObstacles)

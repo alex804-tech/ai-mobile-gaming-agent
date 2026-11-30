@@ -23,6 +23,7 @@ import ro.aigaming.agent.marix.MarixBook
 import ro.aigaming.agent.marix.MarixRunner
 import ro.aigaming.agent.marix.gym.CrowdSim
 import ro.aigaming.agent.marix.gym.MarixGym
+import ro.aigaming.agent.marix.gym.NeuralPilot
 import ro.aigaming.agent.memory.GameMemory
 import kotlin.math.min
 
@@ -65,6 +66,11 @@ class GymActivity : Activity() {
         btn("1×") { speed = 1 }
         btn("10×") { speed = 10 }
         btn("MAX") { speed = -1 }
+        btn("🧠") {
+            synchronized(lock) {
+                gym.pilot = if (gym.pilot == null) runCatching { NeuralPilot(assets.open("pilot/count_masters.bin").readBytes()) }.getOrNull() else null
+            }
+        }
         btn("−") { synchronized(lock) { gym.changeTier(gym.tier - 1) } }
         btn("+") { synchronized(lock) { gym.changeTier(gym.tier + 1) } }
         root.addView(tvTop)
@@ -84,6 +90,7 @@ class GymActivity : Activity() {
                 r.log = { android.util.Log.i("AIAgent", "SALĂ $it") }
             }
             gym = MarixGym(runner, tier = intent.getIntExtra("tier", 0), seed = (System.currentTimeMillis() % 100000).toInt())
+            if (intent.getBooleanExtra("pilot", false)) gym.pilot = runCatching { NeuralPilot(assets.open("pilot/count_masters.bin").readBytes()) }.getOrNull()
             view.gym = gym
             loop()
         }.start()
@@ -92,6 +99,9 @@ class GymActivity : Activity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra("speed")?.let { speed = if (it == "max") -1 else it.toIntOrNull() ?: 1 }
+        if (intent.hasExtra("pilot") && ::gym.isInitialized) synchronized(lock) {
+            gym.pilot = if (intent.getBooleanExtra("pilot", false)) runCatching { NeuralPilot(assets.open("pilot/count_masters.bin").readBytes()) }.getOrNull() else null
+        }
         if (intent.hasExtra("tier") && ::gym.isInitialized) synchronized(lock) { gym.changeTier(intent.getIntExtra("tier", 0)) }
     }
 
@@ -134,7 +144,7 @@ class GymActivity : Activity() {
         if (!::gym.isInitialized) return
         synchronized(lock) {
             val g = gym
-            tvTop.text = "Treapta ${g.tier} ${tierName(g.tier)} · nivel ${g.sim.seed} încercarea ${g.attempt} · " +
+            tvTop.text = (if (g.pilot != null) "🧠 CONDUCE REȚEAUA · " else "MARIX · ") + "Treapta ${g.tier} ${tierName(g.tier)} · nivel ${g.sim.seed} încercarea ${g.attempt} · " +
                 "jucate ${g.levelsPlayed}, câștigate ${g.levelsWon} · curate la rând ${g.cleanStreak} · " +
                 "cât de bine joacă: ${(g.skill() * 100).toInt()}%" + (if (speed < 0) " · MAX" else if (speed > 1) " · ${speed}×" else "")
             tvReason.text = g.lastReason
