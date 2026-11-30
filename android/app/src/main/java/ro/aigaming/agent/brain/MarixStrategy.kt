@@ -40,6 +40,8 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         @Volatile var neuralPilotOn = false
         /** „ochii lui MARIX”: salvează imagini cu ce vede și ce crede (pentru depanare) */
         @Volatile var debugEyes = false
+        /** pilotul DIRECT pentru Count Masters (pixeli → pericol), scris de mână la cererea utilizatorului */
+        @Volatile var directOn = true
     }
     private val neural: ro.aigaming.agent.marix.gym.NeuralPilot? = runCatching {
         ro.aigaming.agent.marix.gym.NeuralPilot(memory.appContext.assets.open("pilot/count_masters.bin").readBytes())
@@ -312,6 +314,10 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         val ro = RunnerObs(now, me.cx, (me.xR - me.xL) / 2f, me.yT, me.yB, count, cleanThings(things, signs, me), signs)
         var p = runner.step(ro)   // MARIX învață oricum (privește), chiar dacă nu el conduce
         if (neuralPilotOn) neural?.let { nn -> val tx = nn.step(ro); p = p.copy(targetX = tx, reason = "🧠 Rețeaua conduce: merg la ${(tx * 100).toInt()}%") }
+        else if (directOn && ctx.packageName == "freeplay.crowdrun.com") {
+            val tx = direct.step(frame.width, frame.height, hH, hS, hV, me, signs, { runner.believedSign(it) }, skip)
+            p = p.copy(targetX = tx, reason = "Număr ${count ?: "?"}. " + direct.reason)
+        }
         plan = p.reason
         if (debugEyes && now - lastEyes > 200) { lastEyes = now; runCatching { saveEyes(frame, me, ro.things, signs, p, count) } }
 
@@ -365,6 +371,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             signs.none { s -> abs(s.x - t.cx) < 0.22f && s.y in t.yT - 0.08f..t.yB + 0.08f }  // bucată dintr-o poartă
         }
 
+    private val direct = CountMastersPilot()
     private var lastEyes = 0L
     private var eyesN = 0
     /** O imagine: captura reală + dreptunghiuri peste ce vede MARIX (roșu = pericol, verde = bun, gri = nimic), ținta lui. */
@@ -393,6 +400,23 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             val label = "${s.text} ${"%+.1f".format(e)}"
             c.drawRect(s.x * W - 4f, s.y * H - 16f, s.x * W + tx.measureText(label), s.y * H + 2f, bg)
             c.drawText(label, s.x * W, s.y * H - 2f, tx)
+        }
+        if (directOn) {
+            // harta pericolului (pilotul direct): celule roșii cât de periculoase sunt, și costul pe coloane jos
+            val dp = android.graphics.Paint()
+            val rows = CountMastersPilot.ROWS; val cols = CountMastersPilot.COLS
+            for (r in 0 until rows) for (cc in 0 until cols) {
+                val v = direct.danger[r][cc]; if (v < 0.03f) continue
+                dp.color = android.graphics.Color.argb((60 + 160 * kotlin.math.min(1f, v * 4f)).toInt(), 255, 0, 0)
+                val yA = (direct.y0 + (direct.y1 - direct.y0) * r / rows) * H; val yB2 = (direct.y0 + (direct.y1 - direct.y0) * (r + 1) / rows) * H
+                c.drawRect(cc * W / cols.toFloat(), yA, (cc + 1) * W / cols.toFloat(), yB2, dp)
+            }
+            val mx = direct.cost.maxOrNull()?.coerceAtLeast(1f) ?: 1f
+            for (cc in 0 until cols) {
+                val v = direct.cost[cc] / mx
+                dp.color = if (v < 0) android.graphics.Color.GREEN else android.graphics.Color.rgb(255, (200 * (1 - v)).toInt().coerceIn(0, 200), 0)
+                c.drawRect(cc * W / cols.toFloat(), H - 8f - 60f * kotlin.math.abs(v), (cc + 1) * W / cols.toFloat() - 1f, H - 8f, dp)
+            }
         }
         st.color = android.graphics.Color.CYAN
         c.drawRect(me.xL * W, me.yT * H, me.xR * W, me.yB * H, st)
