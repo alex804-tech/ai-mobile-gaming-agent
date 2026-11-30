@@ -24,6 +24,7 @@ import ro.aigaming.agent.vision.Vision
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.sin
 
 /**
@@ -347,7 +348,8 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             }?.text?.trim()?.toIntOrNull()
             val remembered = numbered.firstOrNull { abs(it.cx - t.cx) < 0.08f && t.yB in it.yB - 0.03f..it.yB + 0.15f }
             if (byNumber != null || remembered != null) {
-                val n = byNumber ?: remembered!!.n
+                // numărul CEL MAI MARE văzut pe el: în luptă bula scade (52 → 20 → 0), dar el avea 52 când a început
+                val n = max(byNumber ?: 0, remembered?.n ?: 0)
                 if (remembered != null) { remembered.cx = t.cx; remembered.yB = t.yB; remembered.t = now; remembered.n = n } else numbered += Numbered(t.cx, t.yB, now, n)
                 t.copy(type = if (t.type.endsWith("n")) t.type else t.type + "n", num = n)
             } else t

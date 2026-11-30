@@ -864,7 +864,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ memorie
     fun export(): String = buildString {
-        append("RUN11\n")
+        append("RUN12\n")
         append("V\t$descent\t$lateral\t$levels\t$hCur\n")
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
         for ((t, i) in typeIndex) append("Y\t$t\t$i\t${expTotal[i]}\n")
@@ -877,13 +877,15 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     fun import(text: String) {
         val lines = text.lines()
         val ver = lines.firstOrNull()
-        if (ver != "RUN10" && ver != "RUN11") return
+        if (ver != "RUN10" && ver != "RUN11" && ver != "RUN12") return
         // RUN10 avea loc pentru 14 tipuri de lucruri, RUN11 pentru 24: mut ce știu în noua așezare (nu pierd nimic).
         // Tipurile vechi (doar culoare) rămân; cele noi (culoare + „lat” / „cu număr”) se învață de acum.
         val oldT = if (ver == "RUN10") 14 else MAXT
         fun mapF(f: Int): Int { val k = f % 2; val q = f / 2; return ((q / oldT) * MAXT + q % oldT) * 2 + k }
         for (l in lines.drop(1)) {
             val p = l.split('\t')
+            // „•” (numărul de pe dușmani) învățat înainte de RUN12 a fost citit în timpul luptei (bula scădea) — îl reînvăț
+            if (p[0] == "O" && ver != "RUN12" && p.size > 1 && p[1].toIntOrNull()?.toChar() == NUM_SIGN) continue
             when (p[0]) {
                 "V" -> { descent = p[1].toDouble(); lateral = p[2].toDouble(); levels = p[3].toInt(); hCur = p[4].toInt().coerceIn(0, horizons.size - 1) }
                 "H" -> {
