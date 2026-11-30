@@ -96,7 +96,8 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     private val exec = Executors.newSingleThreadExecutor()
     @Volatile private var ocrBusy = false
     @Volatile private var lastFull: Reading? = null       // tot ecranul (meniuri, mesaje)
-    @Volatile private var lastAny: Reading? = null        // orice citire (semne, numărul meu)
+    @Volatile private var lastAny: Reading? = null
+    @Volatile private var lastSelfRead: Reading? = null    // doar bula mea, citită mărit        // orice citire (semne, numărul meu)
     private var lastOcrStart = 0L
     private var pass = 0
 
@@ -275,7 +276,10 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     // ------------------------------------------------------------------ control continuu
     private fun control(frame: Frame, me: MarixVision.SelfBlob, now: Long, w: Float, h: Float, skip: FloatArray?): Decision {
         mode = "control"
-        val any = lastAny?.takeIf { now - it.time < 900 }
+        val any0 = lastAny?.takeIf { now - it.time < 900 }
+        val selfR = lastSelfRead?.takeIf { now - it.time < 700 }
+        // citirea mărită a bulei mele are întâietate (e mai sigură) — o pun înaintea celorlalte cuvinte
+        val any = if (selfR == null) any0 else Reading(maxOf(selfR.time, any0?.time ?: 0L), selfR.words + (any0?.words ?: emptyList()), false)
         val things = withNumbers(MarixVision.things(frame.width, frame.height, hH, hS, hV, self.buckets, me, skip), any, me, now, w, h)
         val signs = ArrayList<SignToken>()
         var count: Int? = null
@@ -485,7 +489,33 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         lastOcrStart = now
         // în control: alternăm citirea întregului ecran cu una „text alb pe culoare” (semnele de pe porți);
         // în meniuri: tot ecranul
-        val enhanced = mode == "control" && (pass++ % 2 == 1)
+        val k = pass++ % 3
+        // a treia citire (în control): doar bula cu numărul MEU, mărită — ca să știu mereu câți am (altfel planul greșește)
+        val me = lastSelf
+        if (mode == "control" && k == 2 && me != null) {
+            exec.execute {
+                try {
+                    val bmp = frame.bitmap
+                    val x0 = ((me.cx - 0.16f) * bmp.width).toInt().coerceIn(0, bmp.width - 2)
+                    val x1 = ((me.cx + 0.16f) * bmp.width).toInt().coerceIn(x0 + 1, bmp.width)
+                    val y0 = ((me.yT - 0.13f) * bmp.height).toInt().coerceIn(0, bmp.height - 2)
+                    val y1 = ((me.yT + 0.04f) * bmp.height).toInt().coerceIn(y0 + 1, bmp.height)
+                    val crop = android.graphics.Bitmap.createBitmap(bmp, x0, y0, x1 - x0, y1 - y0)
+                    val up = android.graphics.Bitmap.createScaledBitmap(crop, (x1 - x0) * 3, (y1 - y0) * 3, true)
+                    val words = o.read(up)
+                    val sx = frame.screenWidth.toFloat() / bmp.width; val sy = frame.screenHeight.toFloat() / bmp.height
+                    lastSelfRead = Reading(frame.timestamp, words.map {
+                        val b = it.box
+                        OcrWord(it.text, Rect(((b.left / 3f + x0) * sx).toInt(), ((b.top / 3f + y0) * sy).toInt(),
+                            ((b.right / 3f + x0) * sx).toInt(), ((b.bottom / 3f + y0) * sy).toInt()), false)
+                    }, false)
+                    up.recycle(); if (crop !== bmp) crop.recycle()
+                } catch (_: Throwable) {
+                } finally { ocrBusy = false }
+            }
+            return
+        }
+        val enhanced = mode == "control" && k == 1
         exec.execute {
             try {
                 val bmp = frame.bitmap
