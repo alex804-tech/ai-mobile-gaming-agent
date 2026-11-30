@@ -336,7 +336,9 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         numbered.removeAll { now - it.t > 1200 }
         val digits = any?.words?.filter { wd ->
             val s = wd.text.trim()
-            !wd.isLine && !inOverlay(wd.box) && s.isNotEmpty() && s.length <= 4 && s.all { it.isDigit() } &&
+            // (nu cifrele de sus ale jocului — monede, scor — și nu numere uriașe)
+            !wd.isLine && !inOverlay(wd.box) && s.isNotEmpty() && s.length <= 3 && s.all { it.isDigit() } &&
+                wd.box.exactCenterY() / h > 0.12f &&
                 !(abs(wd.box.exactCenterX() / w - me.cx) < 0.1f && wd.box.exactCenterY() / h in me.yT - 0.14f..me.yT + 0.05f)
         }.orEmpty()
         return things.map { t ->

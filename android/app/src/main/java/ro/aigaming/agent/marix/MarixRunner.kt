@@ -830,8 +830,12 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         if (type.startsWith("g")) return "gri (mai închis decât drumul)" + (if ('l' in type) " lat" else "") + (if ('n' in type) " cu număr" else "")
         val h = type.drop(1).takeWhile { it.isDigit() }.toIntOrNull() ?: return type
         val rest = type.drop(1).dropWhile { it.isDigit() }
-        val shape = (if ('i' in rest) " înalt" else "") + (if ('l' in rest) " lat" else "") + (if ('n' in rest) " cu număr" else "")
-        return hueName(h * 30 + 8) + shape
+        // „+N” = a doua culoare din interior (miezul): „turcoaz cu miez roșu” = ferăstrău, nu poartă
+        val inner = Regex("\\+(g|\\d+)").find(rest)?.groupValues?.get(1)
+        val core = when (inner) { null -> ""; "g" -> " cu miez gri"; else -> " cu miez " + hueName(inner.toInt() * 30 + 8) }
+        val rest2 = rest.replace(Regex("\\+(g|\\d+)"), "")
+        val shape = (if ('i' in rest2) " înalt" else "") + (if ('l' in rest2) " lat" else "") + (if ('n' in rest2) " cu număr" else "")
+        return hueName(h * 30 + 8) + core + shape
     }
 
     private fun verdict(m: Double) = when {

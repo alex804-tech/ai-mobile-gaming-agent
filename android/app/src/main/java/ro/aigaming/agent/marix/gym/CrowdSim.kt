@@ -21,7 +21,7 @@ import kotlin.random.Random
  * ce fac — regulile de aici sunt doar „lumea” în care exersează.
  */
 class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
-    enum class Kind { GATE, SPIKES, WALL, BAR, HAMMER, ENEMY, RAMP }
+    enum class Kind { GATE, SPIKES, WALL, BAR, HAMMER, ENEMY, RAMP, SAW }
 
     class Obj(val kind: Kind, var xL: Float, var xR: Float, val wy: Float, val h: Float, val type: String,
               var num: Int? = null, val sym: Char? = null, var vx: Float = 0f, var done: Boolean = false) {
@@ -57,7 +57,7 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
         for (r in 0 until rows) {
             val options = ArrayList<Kind>()
             options += Kind.GATE; options += Kind.GATE
-            if (tier >= 1) { options += Kind.SPIKES; options += Kind.WALL }
+            if (tier >= 1) { options += Kind.SPIKES; options += Kind.WALL; options += Kind.SAW }
             if (tier >= 2) { options += Kind.BAR; options += Kind.HAMMER }
             if (tier >= 3 && r >= 2) { options += Kind.ENEMY; options += Kind.ENEMY }
             if (tier >= 1) options += Kind.RAMP
@@ -101,6 +101,13 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
                     objs += Obj(Kind.ENEMY, xL, xL + w, wy, 0.07f, "c0n", num = n)
                     est = max(1.0, est - n); lastEnemyNeed = n.toDouble()
                 }
+                Kind.SAW -> {
+                    // ferăstrău rotitor: ALBASTRU ca porțile, dar cu miez roșu (ca în jocul real) — MARIX trebuie să le deosebească
+                    for (k in 0 until 1 + rnd.nextInt(2)) {
+                        val w = 0.16f; val xL = 0.06f + rnd.nextFloat() * (0.88f - w)
+                        objs += Obj(Kind.SAW, xL, xL + w, wy + k * 0.12f, 0.06f, "c6+0")
+                    }
+                }
                 Kind.RAMP -> {
                     val w = 0.2f; val xL = 0.06f + rnd.nextFloat() * (0.88f - w)
                     objs += Obj(Kind.RAMP, xL, xL + w, wy, 0.06f, "c2")
@@ -136,7 +143,8 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
             val yB = screenYB(o); val yT = yB - o.h
             if (yB < 0.08f || yT > 1f) continue
             things += SeenThing(o.type, o.xL, o.xR, yT, yB, num = o.num.takeIf { o.kind == Kind.ENEMY })
-            if (o.kind == Kind.GATE && o.sym != null) {
+            // OCR-ul nu citește mereu numărul de pe poartă: atunci poarta e doar o pată albastră (ca în jocul real)
+            if (o.kind == Kind.GATE && o.sym != null && rnd.nextFloat() < 0.85f) {
                 val txt = (if (o.sym == 'X') "x" else o.sym.toString()) + o.num
                 signs += SignToken(o.sym, o.num!!, o.cx, yB - o.h * 0.5f, txt)
             }
@@ -176,9 +184,9 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
                     events += "${o.sym}${o.num}: $count → $nc"
                     count = nc
                 }
-                Kind.SPIKES, Kind.WALL, Kind.BAR, Kind.HAMMER -> if (frac > 0f) {
+                Kind.SPIKES, Kind.WALL, Kind.BAR, Kind.HAMMER, Kind.SAW -> if (frac > 0f) {
                     o.done = true
-                    val k = when (o.kind) { Kind.SPIKES -> 0.55f; Kind.WALL -> 0.7f; Kind.BAR -> 0.6f; else -> 0.5f }
+                    val k = when (o.kind) { Kind.SPIKES -> 0.55f; Kind.WALL -> 0.7f; Kind.BAR -> 0.6f; Kind.SAW -> 0.6f; else -> 0.5f }
                     val lost = max(1, (count * k * frac).toInt())
                     lose(lost, "${name(o)} −$lost")
                 }
@@ -209,7 +217,7 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
 
     fun name(o: Obj) = when (o.kind) {
         Kind.SPIKES -> "țepi"; Kind.WALL -> "zid"; Kind.BAR -> "bară"; Kind.HAMMER -> "ciocan"
-        Kind.ENEMY -> "dușmani ${o.num}"; Kind.RAMP -> "rampă"; Kind.GATE -> "poartă"
+        Kind.ENEMY -> "dușmani ${o.num}"; Kind.RAMP -> "rampă"; Kind.GATE -> "poartă"; Kind.SAW -> "ferăstrău"
     }
 
     /** Cel mai bun rezultat posibil, aproximativ (porțile cele mai bune, fără pierderi) — pentru „cât de bine a jucat”. */

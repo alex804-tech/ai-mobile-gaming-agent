@@ -138,7 +138,17 @@ object MarixVision {
             // tipul = culoarea + forma grosieră care NU se schimbă cu perspectiva: „lat” (zid, bloc, bară: de 3× mai lat
             // decât înalt) sau nu. Aceeași culoare poate fi lucruri foarte diferite (dușmani roșii vs. ziduri roșii).
             val wide = bw >= 3 * bh
-            out += SeenThing((if (lab == 12) "g0" else "c$lab") + (if (wide) "l" else ""), minX.toFloat() / w, (maxX + 1f) / w, minY.toFloat() / h, (maxY + 1f) / h) to a
+            // a doua culoare din interior: un ferăstrău albastru are miez ROȘU, o poartă albastră nu — aceeași culoare
+            // de bază, lucruri complet diferite (unul te taie, celălalt îți dă oameni)
+            var inner = -1
+            if (bw * bh >= 40) {
+                val cnt = IntArray(13)
+                for (y in minY..maxY) for (x in minX..maxX) { val l2 = label[y * w + x]; if (l2 >= 0 && l2 != lab) cnt[l2]++ }
+                val k = cnt.indices.maxByOrNull { cnt[it] }!!
+                if (cnt[k] >= max(6, (bw * bh * 0.04f).toInt()) && cnt[k] < a) inner = k
+            }
+            val base = if (lab == 12) "g0" else "c$lab"
+            out += SeenThing(base + (if (inner >= 0) "+" + (if (inner == 12) "g" else "$inner") else "") + (if (wide) "l" else ""), minX.toFloat() / w, (maxX + 1f) / w, minY.toFloat() / h, (maxY + 1f) / h) to a
         }
         return out.sortedByDescending { it.second }.take(40).map { it.first }
     }

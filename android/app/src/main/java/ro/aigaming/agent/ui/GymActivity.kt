@@ -224,6 +224,7 @@ class GymActivity : Activity() {
                     CrowdSim.Kind.BAR -> block(c, o, yT, yB, Color.rgb(170, 60, 200), Color.rgb(210, 120, 235))
                     CrowdSim.Kind.HAMMER -> block(c, o, yT, yB, Color.rgb(60, 65, 78), Color.rgb(110, 115, 130))
                     CrowdSim.Kind.RAMP -> ramp(c, o, yT, yB)
+                    CrowdSim.Kind.SAW -> saw(c, o, yT, yB, sim.time)
                     CrowdSim.Kind.ENEMY -> if (!o.done) {
                         crowd(c, o.cx, (o.xR - o.xL) / 2f, yB, o.num!!, Color.rgb(225, 45, 45), Color.rgb(160, 20, 20))
                         bubble(c, o.num.toString(), sx(o.cx, yT), sy(yT) - H * 0.03f * scale(yT), Color.rgb(205, 30, 30), scale(yT))
@@ -295,6 +296,19 @@ class GymActivity : Activity() {
             c.drawPath(Path().apply { moveTo(sx(o.xL, yT), sy(yT - hgt)); lineTo(sx(o.xR, yT), sy(yT - hgt)); lineTo(sx(o.xR, yB), sy(yB - hgt)); lineTo(sx(o.xL, yB), sy(yB - hgt)); close() }, p)
             p.color = front
             c.drawPath(Path().apply { moveTo(sx(o.xL, yB), sy(yB - hgt)); lineTo(sx(o.xR, yB), sy(yB - hgt)); lineTo(sx(o.xR, yB), sy(yB)); lineTo(sx(o.xL, yB), sy(yB)); close() }, p)
+        }
+
+        private fun saw(c: Canvas, o: CrowdSim.Obj, yT: Float, yB: Float, t: Long) {
+            val cx = sx(o.cx, yB); val cy = sy(yB - o.h / 2f); val r = (sx(o.xR, yB) - sx(o.xL, yB)) / 2f
+            val path = Path(); val teeth = 10; val rot = (t % 1000) / 1000f * 6.2832f
+            for (k in 0 until teeth * 2) {
+                val a = rot + k * Math.PI.toFloat() / teeth; val rr = if (k % 2 == 0) r else r * 0.78f
+                val x = cx + Math.cos(a.toDouble()).toFloat() * rr; val y = cy + Math.sin(a.toDouble()).toFloat() * rr * 0.45f
+                if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            p.color = Color.rgb(70, 160, 240); c.drawPath(path, p)
+            p.color = Color.rgb(225, 50, 50); c.drawOval(RectF(cx - r * 0.35f, cy - r * 0.18f, cx + r * 0.35f, cy + r * 0.18f), p)
         }
 
         private fun ramp(c: Canvas, o: CrowdSim.Obj, yT: Float, yB: Float) {
