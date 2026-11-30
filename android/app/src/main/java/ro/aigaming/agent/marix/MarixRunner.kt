@@ -646,7 +646,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val c = (stableCount ?: 10).toDouble().coerceAtLeast(1.0)
         val tau = horizons[hCur]
         val carriers = o.signs.mapNotNull { carrierOf(o, it) }.toSet()
-        val margin = o.selfHalfW * 0.7f
+        val margin = o.selfHalfW * 1.05f + 0.015f   // toată mulțimea trebuie să treacă pe lângă (nu doar centrul)
         // un lucru de pe drum: un semn (efectul depinde de câți am ATUNCI), un lucru cu număr, sau un lucru oarecare
         class Item(val xL: Float, val xR: Float, val dist: Float, val label: String, val sign: SignToken? = null,
                    val num: Int? = null, val fixed: Double = 0.0, val label0: String = "") {
