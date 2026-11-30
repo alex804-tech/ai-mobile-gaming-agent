@@ -265,4 +265,17 @@ class MarixRunnerTest {
         assertTrue("ar trebui să se răzgândească: efect $before → $after", after < before - 0.03)
         assertTrue("după ce s-a răzgândit, ar trebui să ocolească (ultimele 10 niveluri: $late atingeri)", late <= 12)
     }
+
+    /** Memoria veche (RUN10, 14 tipuri) se mută în noua așezare (24 de tipuri) fără să se piardă ce știa. */
+    @Test
+    fun oldMemoryIsMigratedNotLost() {
+        val row = DoubleArray(14 * 2 * 5); row[30] = 4.0           // tipul 1, întârzierea 1, „atingere”
+        val text = "RUN10\nY\tc7\t1\t5.0\nF\t30\t-2.0\t" + row.joinToString(",") + "\n"
+        val m = MarixRunner(Random(1))
+        m.import(text)
+        val e = m.thingEffect("c7")
+        println("MIGRARE: efect „c7” după mutare ${"%.2f".format(e)}")
+        assertTrue("ar trebui să-și amintească pericolul (efect $e)", e < -0.3)
+        assertTrue(m.export().startsWith("RUN11"))
+    }
 }

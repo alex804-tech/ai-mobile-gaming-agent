@@ -755,12 +755,12 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val lines = text.lines()
         val ver = lines.firstOrNull()
         if (ver != "RUN10" && ver != "RUN11") return
-        // RUN10 = lucrurile știute doar după culoare (amestecate: dușman roșu + zid roșu) => păstrez semnele,
-        // vitezele și orizontul, dar lucrurile le reînvăț pe tipurile noi (culoare + formă + număr)
-        val keepThings = ver == "RUN11"
+        // RUN10 avea loc pentru 14 tipuri de lucruri, RUN11 pentru 24: mut ce știu în noua așezare (nu pierd nimic).
+        // Tipurile vechi (doar culoare) rămân; cele noi (culoare + „lat” / „cu număr”) se învață de acum.
+        val oldT = if (ver == "RUN10") 14 else MAXT
+        fun mapF(f: Int): Int { val k = f % 2; val q = f / 2; return ((q / oldT) * MAXT + q % oldT) * 2 + k }
         for (l in lines.drop(1)) {
             val p = l.split('\t')
-            if (!keepThings && p[0] in setOf("Y", "F", "E")) continue
             when (p[0]) {
                 "V" -> { descent = p[1].toDouble(); lateral = p[2].toDouble(); levels = p[3].toInt(); hCur = p[4].toInt().coerceIn(0, horizons.size - 1) }
                 "H" -> {
@@ -769,8 +769,12 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                 }
                 "Y" -> { val i = p[2].toInt(); if (i in 0 until MAXT) { typeIndex[p[1]] = i; expTotal[i] = p[3].toDouble() } }
                 "F" -> {
-                    val f = p[1].toInt()
-                    if (f in 0 until NF) { B[f] = p[2].toDouble(); p[3].split(',').forEachIndexed { j, v -> if (j < NF) A[f][j] = v.toDouble() } }
+                    val f0 = p[1].toInt()
+                    if (f0 in 0 until oldT * 2 * LAGS) {
+                        val f = mapF(f0)
+                        B[f] = p[2].toDouble()
+                        p[3].split(',').forEachIndexed { j, v -> if (j < oldT * 2 * LAGS) A[f][mapF(j)] = v.toDouble() }
+                    }
                 }
                 "E" -> {
                     val t = p[1].toInt()
