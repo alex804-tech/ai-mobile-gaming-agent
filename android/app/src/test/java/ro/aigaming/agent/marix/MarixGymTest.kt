@@ -8,7 +8,7 @@ import kotlin.math.ln
 import kotlin.random.Random
 
 class MarixGymTest {
-    private val book = MarixBook.parse(java.io.File("src/main/assets/books/count_masters.txt").readText())
+    private val cmBook = MarixBook.parse(java.io.File("src/main/assets/books/count_masters.txt").readText())
 
     /** Același seed => exact același nivel (ca să poată repeta până învață). */
     @Test
@@ -22,7 +22,7 @@ class MarixGymTest {
     fun plansForTheEnemyAhead() {
         var left = 0
         for (k in 0 until 6) {
-            val m = MarixRunner(Random(k)).apply { applyBook(book) }
+            val m = MarixRunner(Random(k)).apply { applyBook(cmBook) }
             // porți la 0,15 (stânga x3, dreapta +5), apoi un dușman cu 25 pe tot drumul la 0,55
             val things = listOf(
                 SeenThing("c6", 0.06f, 0.49f, 0.51f, 0.57f), SeenThing("c6", 0.51f, 0.94f, 0.51f, 0.57f),
@@ -51,10 +51,10 @@ class MarixGymTest {
             val wins = res.count { it.won } / 20.0
             return score to wins
         }
-        val fresh = MarixRunner(Random(3)).apply { applyBook(book) }
+        val fresh = MarixRunner(Random(3)).apply { applyBook(cmBook) }
         val (s0, w0) = evaluate(fresh)
 
-        val trained = MarixRunner(Random(3)).apply { applyBook(book) }
+        val trained = MarixRunner(Random(3)).apply { applyBook(cmBook) }
         val gym = MarixGym(trained)
         val t0 = System.currentTimeMillis()
         val played = gym.playLevels(250)
