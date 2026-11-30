@@ -305,11 +305,11 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             self.forget(); lastSelf = null; lastCountSeen = 0L; holding = false; lastBodyTry = 0L
             return Decision(listOf(Action.Release), "Nu-mi văd numărul de 15 s — poate nu sunt cine credeam. Mă redescopăr.", id, 0.5f, "explorez corpul")
         }
-        val ro = RunnerObs(now, me.cx, (me.xR - me.xL) / 2f, me.yT, me.yB, count, things, signs)
+        val ro = RunnerObs(now, me.cx, (me.xR - me.xL) / 2f, me.yT, me.yB, count, cleanThings(things, signs), signs)
         var p = runner.step(ro)   // MARIX învață oricum (privește), chiar dacă nu el conduce
         if (neuralPilotOn) neural?.let { nn -> val tx = nn.step(ro); p = p.copy(targetX = tx, reason = "🧠 Rețeaua conduce: merg la ${(tx * 100).toInt()}%") }
         plan = p.reason
-        if (debugEyes && now - lastEyes > 200) { lastEyes = now; runCatching { saveEyes(frame, me, things, signs, p, count) } }
+        if (debugEyes && now - lastEyes > 200) { lastEyes = now; runCatching { saveEyes(frame, me, ro.things, signs, p, count) } }
 
         // motorul: mută degetul ca „eu” să ajung la țintă (câștigul învățat de MarixSelf)
         if (!holding) {
@@ -343,6 +343,21 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
      * personaj cu „viață”. Îl marchez („…n”), ca MARIX să învețe separat ce face. Marcajul „ține” cât timp lucrul
      * coboară spre mine (OCR-ul nu citește numărul în fiecare cadru).
      */
+    /**
+     * Curățenie în ce „vede” MARIX (din imaginile „ochilor”): fundalul (pete uriașe), ce e în afara drumului
+     * (gheață, pereți) și bucățile porților (sub un semn citit) NU sunt obstacole.
+     */
+    private fun cleanThings(things: List<ro.aigaming.agent.marix.SeenThing>, signs: List<SignToken>): List<ro.aigaming.agent.marix.SeenThing> =
+        things.filter { t ->
+            if (t.num != null) return@filter true
+            val tw = t.xR - t.xL; val th = t.yB - t.yT
+            if (tw > 0.55f || th > 0.2f) return@filter false                                   // fundal
+            val k = ((t.yB - 0.10f) / 0.25f).coerceIn(0f, 1f)                                   // drumul se lărgește în jos
+            val roadL = 0.14f * (1 - k) - 0.02f; val roadR = 1f - 0.13f * (1 - k) + 0.02f
+            if (t.cx < roadL || t.cx > roadR) return@filter false                              // în afara drumului
+            signs.none { s -> abs(s.x - t.cx) < 0.22f && s.y in t.yT - 0.08f..t.yB + 0.08f }  // bucată dintr-o poartă
+        }
+
     private var lastEyes = 0L
     private var eyesN = 0
     /** O imagine: captura reală + dreptunghiuri peste ce vede MARIX (roșu = pericol, verde = bun, gri = nimic), ținta lui. */
