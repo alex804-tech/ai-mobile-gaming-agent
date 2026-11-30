@@ -39,6 +39,7 @@
         <activity
             android:name=".ui.GymActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
         <!-- Comenzi de dezvoltare prin ADB (doar ADB are permisiunea DUMP) -->

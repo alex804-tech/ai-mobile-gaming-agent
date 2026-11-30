@@ -48,6 +48,7 @@ class GymActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)   // ecranul rămâne aprins cât te uiți
         // jocul real și sala NU trebuie să lucreze deodată (și-ar suprascrie memoria): opresc jocul real cât timp e sala deschisă
         autoplayBefore = AgentEngine.autoplay
         if (AgentEngine.autoplay) AgentEngine.setAutoplay(this, false)
@@ -86,6 +87,12 @@ class GymActivity : Activity() {
             view.gym = gym
             loop()
         }.start()
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("speed")?.let { speed = if (it == "max") -1 else it.toIntOrNull() ?: 1 }
+        if (intent.hasExtra("tier") && ::gym.isInitialized) synchronized(lock) { gym.changeTier(intent.getIntExtra("tier", 0)) }
     }
 
     private fun loadBook(): MarixBook? {
