@@ -277,6 +277,6 @@ class MarixRunnerTest {
         val e = m.thingEffect("c7")
         println("MIGRARE: efect „c7” după mutare ${"%.2f".format(e)}")
         assertTrue("ar trebui să-și amintească pericolul (efect $e)", e < -0.3)
-        assertTrue(m.export().startsWith("RUN11"))
+        assertTrue(m.export().startsWith("RUN12"))
     }
 }
