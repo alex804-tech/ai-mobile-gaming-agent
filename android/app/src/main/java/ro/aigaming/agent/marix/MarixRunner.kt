@@ -163,6 +163,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private var lastCrossed: Triple<SignToken, Long, Int>? = null
     /** ultimul număr văzut pe un lucru atins (și când) */
     private var lastTouchedNum: Pair<Int, Long>? = null
+    private var lastNumLesson: Pair<Int, Int>? = null
     private val evA = Array(MAXT) { DoubleArray(MAXT) }
     private val evB = DoubleArray(MAXT)
     private val evN = DoubleArray(MAXT)
@@ -449,7 +450,13 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         for (i in ev.types) { evB[i] += L; evN[i] += 1.0; for (j in ev.types) evA[i][j] += 1.0 }
         contactEvents++
         // un lucru cu număr: ce legătură e între numărul LUI și câți am pierdut eu? (învăț ca pe un semn: „•”)
-        ev.num?.let { n -> if (n > 0) learnOp(op(NUM_SIGN), SignToken(NUM_SIGN, n, 0f, 0f, "•$n"), ev.before, max(0, after)) }
+        ev.num?.let { n ->
+            // o singură lecție pe luptă (mai multe episoade suprapuse văd aceeași luptă)
+            if (n > 0 && lastNumLesson != ev.before to n) {
+                lastNumLesson = ev.before to n
+                learnOp(op(NUM_SIGN), SignToken(NUM_SIGN, n, 0f, 0f, "•$n"), ev.before, max(0, after))
+            }
+        }
         evW = solveSmall(evA, evB, 0.5)
         refreshStats()
         log?.invoke("EPISOD: ${ev.types.joinToString { tn -> typeIndex.entries.firstOrNull { it.value == tn }?.let { thingName(it.key) } ?: "?" }}: ${ev.before} → $after (${"%+.2f".format(L)})")
