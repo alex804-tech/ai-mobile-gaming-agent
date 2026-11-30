@@ -117,7 +117,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
                     sse += e * e
                 }
                 val score = sse + (if (h >= H_ADD_FREE) 0.15 else 0.0) -   // formulele libere „costă” (Occam)
-                    (if (h == bookHyp) 0.3 else 0.0)                          // ce spune cartea are un mic avantaj
+                    (if (h == bookHyp) 0.3 + 2.0 / (samples.size + 1) else 0.0)  // cartea: avantaj mare la început (o singură
+                                                                                  // trecere citită greșit n-o poate răsturna), mic după multe dovezi
                 if (score < bestScore) { bestScore = score; best = h }
             }
             hyp = best
@@ -158,6 +159,8 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private val openEvents = ArrayList<ContactEvent>()
     /** când am identificat ultima dată trecerea printr-o poartă */
     private var lastGateAt = 0L
+    /** ultima poartă prin care am trecut: (semnul, când, câți aveam) — dacă imediat după s-a terminat nivelul, ea m-a omorât */
+    private var lastCrossed: Triple<SignToken, Long, Int>? = null
     /** ultimul număr văzut pe un lucru atins (și când) */
     private var lastTouchedNum: Pair<Int, Long>? = null
     private val evA = Array(MAXT) { DoubleArray(MAXT) }
@@ -310,7 +313,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             val ov = min(span.second, r) - max(span.first, l)
             if (ov > bestOv) { bestOv = ov; bestSign = s }
         }
-        if (bestSign != null) { curSign = true; lastGateAt = o.time }
+        if (bestSign != null) { curSign = true; lastGateAt = o.time; lastCrossed = Triple(bestSign, o.time, stableCount ?: 0) }
 
         // un semn aproape de mine (chiar dacă nu l-am văzut trecând) => schimbarea numărului poate veni de la el
         if (o.signs.any { it.y in o.selfTop - 0.2f..o.selfBottom }) curSign = true
@@ -766,6 +769,11 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     fun endLevel(won: Boolean) {
         // nivel pierdut cât eram în contact: lucrul (lucrurile) atins(e) chiar atunci m-a(u) costat tot
         if (!won) openEvents.lastOrNull()?.let { ev -> if (!ev.tainted) learnEvent(ev, 0) }
+        // nivel pierdut chiar după o poartă: poarta mi-a luat tot („-30” când aveam 10) — țin minte
+        val lc = lastCrossed
+        if (!won && lc != null && lc.third > 0 && (prev?.time ?: 0L) - lc.second < 1500)
+            learnOp(op(lc.first.sym), lc.first, lc.third, 0)
+        lastCrossed = null
         openEvents.clear()
         val final = max(levelBest, stableCount ?: 0)
         val reward = if (won) ln(1.0 + final) else 0.0

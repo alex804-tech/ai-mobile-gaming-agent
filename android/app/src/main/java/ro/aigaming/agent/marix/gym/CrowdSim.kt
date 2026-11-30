@@ -67,8 +67,10 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
                     val n = if (rnd.nextFloat() < 0.25f) 3 else 2
                     val w = 0.88f / n
                     var bestAfter = 0.0
+                    val goodAt = rnd.nextInt(n)        // măcar o poartă din rând nu strică (ca în jocul real)
                     for (i in 0 until n) {
-                        val (sym, v) = randomGate()
+                        var (sym, v) = randomGate()
+                        if (i == goodAt && (sym == '-' || sym == '÷')) { sym = '+'; v = 10 + rnd.nextInt(8) * 5 }
                         val xL = 0.06f + i * w + 0.01f; val xR = 0.06f + (i + 1) * w - 0.01f
                         objs += Obj(Kind.GATE, xL, xR, wy, 0.06f, "c6", num = v, sym = sym)
                         bestAfter = max(bestAfter, apply(sym, v, est.toInt()).toDouble())

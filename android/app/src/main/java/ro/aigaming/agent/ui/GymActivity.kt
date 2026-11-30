@@ -54,10 +54,10 @@ class GymActivity : Activity() {
         if (AgentEngine.running) AgentEngine.stop()
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(16, 22, 38)) }
-        tvTop = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; setPadding(20, 16, 20, 8) }
+        tvTop = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; setPadding(20, 90, 20, 8) }
         view = GymView(this)
         tvReason = TextView(this).apply { setTextColor(Color.rgb(170, 220, 255)); textSize = 13f; setPadding(20, 8, 20, 8); minLines = 3 }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(8, 4, 8, 16) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(8, 4, 8, 150) }
         fun btn(t: String, f: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { f() } }
             .also { row.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
         btn("⏸") { speed = 0 }
