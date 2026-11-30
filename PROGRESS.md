@@ -162,3 +162,21 @@ Sesiunile de test: `NNN_marix.cmd.txt` în punte (instalare APK cu versiune în 
 - ATENȚIE punte: commit_files a scris o dată un fișier vechi cu același nume (140.apk) => folosește mereu nume NOI
   (142b, 143c) și verifică mărimea în apk\ înainte de comandă.
 - mx42 (1.4.3): 2 niveluri câștigate în 50 s, fără LEVEL FAILED, armată până la 320.
+
+## 2026-11-30 prânz — v1.5.x: SALA DE ANTRENAMENT
+- marix/gym/CrowdSim.kt: Count Masters simulat (porți +/x/−/÷, țepi c0, ziduri c8l, bare c10l, ciocane g0, ferăstraie c6+0,
+  dușmani c0n cu număr, rampe c2), același format de observație ca jocul real; seed => nivel identic; trepte 0..4.
+- marix/gym/MarixGym.kt: programa (repetă nivelul până e „curat” ≤5% pierderi, max 4; 3 curate la rând => treapta următoare;
+  recapitulare 1/6). ui/GymActivity.kt: desen în perspectivă (omuleți, porți de sticlă, ferăstraie), 1×/10×/MAX, −/+,
+  istoric; oprește jocul real cât e deschisă; salvează aceeași memorie marix_runner. adb: am start .ui.GymActivity --es speed max --ei tier 3.
+- Plan pe tot drumul (DP pe 13 culoare × rânduri): numărul prezis se propagă (porți în ordine), dușmanii cu număr prin op „•”
+  (cartea: SEMN • = scade), granița dintre porți = poarta mai rea, valoare discountată cu distanța.
+- Repare găsite cu sala: porțile „+” acuzate de morți (surelyIncreases), o trecere greșită răstoarnă un semn (SSE limitat
+  per exemplu + avantaj mare al cărții la început), treci prin poarta din dreptul tău.
+- Percepție: tip += „+N” = a doua culoare din interior (ferăstrău albastru cu miez roșu ≠ poartă); numere de scor ignorate;
+  numărul dușmanului = maximul văzut (în luptă bula scade); RUN12 reînvață „•”.
+- Teste CI: sala 250 niveluri în ~6 s; pe niveluri noi treapta 4: 70% → 80–90% victorii după sală; repetarea ajută (2,71 → 3,21).
+- Telefon: 857 niveluri în 2 min (65% → 82% victorii pe sferturi). Joc real 1.5.7: nivel ~306, încă moare în dușmani
+  roșii mari (vin spre el; trebuie să crească înainte) și percepția e zgomotoasă (multe „lucruri” false cu tipuri amestecate).
+- URMEAZĂ: baza de date cu nivelurile REALE (ce vede MARIX, cu zgomot) rejucate în sală; percepție: urmărirea obiectelor
+  între cadre + regiunea drumului; dușmanii care se apropie (viteză laterală spre mine).
