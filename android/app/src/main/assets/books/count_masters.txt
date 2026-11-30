@@ -33,11 +33,11 @@ BUTON RĂU: SKINS | COLOR | SHOP
 
 # CE FACE FIECARE LUCRU (spus direct — excepție cerută de utilizator; primul tipar potrivit câștigă)
 # miez roșu / roz = ferăstrău, ciocan cu țepi: PERICOL
-LUCRU: *+0* *+11* *+1* = -0.9
+LUCRU: *+0* *+11* *+1* = -1.6
 # porțile (sticlă turcoaz / albastră) când nu le-am citit numărul: nu sunt obstacole
 LUCRU: c6 c6l c6n c6ln c7 c7l c7n c7ln c6+7* c7+6* c6+5* c5+6* c6+12* c7+12* = 0
 # rampa galbenă: sari peste țepi, nu doare
 RAMPĂ: c2 c2l c2+* c3 c3l
 LUCRU: c2 c2l c3 c3l = 0
 # orice altceva din drum: obstacol (țepi, ziduri, bare, ciocane, stâlpi, dușmani)
-LUCRU: * = -0.9
+LUCRU: * = -1.6
