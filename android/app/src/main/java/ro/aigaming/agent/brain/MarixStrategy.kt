@@ -265,8 +265,8 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
     // ------------------------------------------------------------------ control continuu
     private fun control(frame: Frame, me: MarixVision.SelfBlob, now: Long, w: Float, h: Float, skip: FloatArray?): Decision {
         mode = "control"
-        val things = MarixVision.things(frame.width, frame.height, hH, hS, hV, self.buckets, me, skip)
         val any = lastAny?.takeIf { now - it.time < 900 }
+        val things = withNumbers(MarixVision.things(frame.width, frame.height, hH, hS, hV, self.buckets, me, skip), any, me, now, w, h)
         val signs = ArrayList<SignToken>()
         var count: Int? = null
         if (any != null) {
@@ -322,6 +322,33 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
         fingerX = (fingerX + dx).coerceIn(w * 0.03f, w * 0.97f)
         fingerHist.addLast(now to fingerX)
         return Decision(listOf(Action.MoveHeld(fingerX, fingerY, 40)), reason, id, 0.75f, "control", event = ev)
+    }
+
+    /**
+     * Un lucru cu un NUMĂR deasupra (care nu e al meu) e alt fel de lucru decât unul fără — de obicei o mulțime / un
+     * personaj cu „viață”. Îl marchez („…n”), ca MARIX să învețe separat ce face. Marcajul „ține” cât timp lucrul
+     * coboară spre mine (OCR-ul nu citește numărul în fiecare cadru).
+     */
+    private class Numbered(var cx: Float, var yB: Float, var t: Long)
+    private val numbered = ArrayList<Numbered>()
+    private fun withNumbers(things: List<ro.aigaming.agent.marix.SeenThing>, any: Reading?, me: MarixVision.SelfBlob,
+                            now: Long, w: Float, h: Float): List<ro.aigaming.agent.marix.SeenThing> {
+        numbered.removeAll { now - it.t > 1200 }
+        val digits = any?.words?.filter { wd ->
+            val s = wd.text.trim()
+            !wd.isLine && !inOverlay(wd.box) && s.isNotEmpty() && s.length <= 4 && s.all { it.isDigit() } &&
+                !(abs(wd.box.exactCenterX() / w - me.cx) < 0.1f && wd.box.exactCenterY() / h in me.yT - 0.14f..me.yT + 0.05f)
+        }.orEmpty()
+        return things.map { t ->
+            val byNumber = digits.any { wd ->
+                wd.box.exactCenterX() / w in t.xL - 0.03f..t.xR + 0.03f && wd.box.exactCenterY() / h in t.yT - 0.10f..t.yT + 0.04f
+            }
+            val remembered = numbered.firstOrNull { abs(it.cx - t.cx) < 0.08f && t.yB in it.yB - 0.03f..it.yB + 0.15f }
+            if (byNumber || remembered != null) {
+                if (remembered != null) { remembered.cx = t.cx; remembered.yB = t.yB; remembered.t = now } else numbered += Numbered(t.cx, t.yB, now)
+                if (t.type.endsWith("n")) t else t.copy(type = t.type + "n")
+            } else t
+        }
     }
 
     // ------------------------------------------------------------------ meniuri

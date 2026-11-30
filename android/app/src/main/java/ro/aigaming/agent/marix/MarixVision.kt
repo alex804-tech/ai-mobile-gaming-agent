@@ -135,8 +135,10 @@ object MarixVision {
             if (a < 10 || a > regionArea * 0.25f) continue
             val bw = maxX - minX + 1; val bh = maxY - minY + 1
             if (bw > w * 0.9f) continue // de la o margine la alta: decor/fundal
-            // tipul = doar culoarea: forma se schimbă cu perspectiva (departe pare mic, aproape pare înalt)
-            out += SeenThing(if (lab == 12) "g0" else "c$lab", minX.toFloat() / w, (maxX + 1f) / w, minY.toFloat() / h, (maxY + 1f) / h) to a
+            // tipul = culoarea + forma grosieră care NU se schimbă cu perspectiva: „lat” (zid, bloc, bară: de 3× mai lat
+            // decât înalt) sau nu. Aceeași culoare poate fi lucruri foarte diferite (dușmani roșii vs. ziduri roșii).
+            val wide = bw >= 3 * bh
+            out += SeenThing((if (lab == 12) "g0" else "c$lab") + (if (wide) "l" else ""), minX.toFloat() / w, (maxX + 1f) / w, minY.toFloat() / h, (maxY + 1f) / h) to a
         }
         return out.sortedByDescending { it.second }.take(40).map { it.first }
     }

@@ -138,7 +138,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     // regresie (ridge) pe contacte: schimbarea numărului într-un interval de 0,3 s =
     //   Σ_tip Σ_întârziere (w_atingere · atingeri + w_durată · secunde de contact)  — desparte cauzele amestecate
     //   și nu contează cât întârzie citirea numărului (0 – 0,6 s)
-    companion object { const val MAXT = 14; const val LAGS = 5; const val NF = MAXT * 2 * LAGS; const val SLOT_MS = 300L }
+    companion object { const val MAXT = 24; const val LAGS = 5; const val NF = MAXT * 2 * LAGS; const val SLOT_MS = 300L }
     private val typeIndex = LinkedHashMap<String, Int>()
     private val A = Array(NF) { DoubleArray(NF) }
     private val B = DoubleArray(NF)
@@ -708,9 +708,10 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ explicații (limbajul MARIX)
     fun thingName(type: String): String {
-        if (type.startsWith("g")) return "gri (mai închis decât drumul)"
+        if (type.startsWith("g")) return "gri (mai închis decât drumul)" + (if ('l' in type) " lat" else "") + (if ('n' in type) " cu număr" else "")
         val h = type.drop(1).takeWhile { it.isDigit() }.toIntOrNull() ?: return type
-        val shape = when (type.lastOrNull()) { 'i' -> " înalt"; 'l' -> " lat"; else -> "" }
+        val rest = type.drop(1).dropWhile { it.isDigit() }
+        val shape = (if ('i' in rest) " înalt" else "") + (if ('l' in rest) " lat" else "") + (if ('n' in rest) " cu număr" else "")
         return hueName(h * 30 + 8) + shape
     }
 
@@ -740,7 +741,7 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     // ------------------------------------------------------------------ memorie
     fun export(): String = buildString {
-        append("RUN10\n")
+        append("RUN11\n")
         append("V\t$descent\t$lateral\t$levels\t$hCur\n")
         append("H\t${hN.joinToString(",")}\t${hSum.joinToString(",")}\n")
         for ((t, i) in typeIndex) append("Y\t$t\t$i\t${expTotal[i]}\n")
@@ -752,9 +753,14 @@ class MarixRunner(private val rnd: Random = Random(7)) {
 
     fun import(text: String) {
         val lines = text.lines()
-        if (lines.firstOrNull() != "RUN10") return
+        val ver = lines.firstOrNull()
+        if (ver != "RUN10" && ver != "RUN11") return
+        // RUN10 = lucrurile știute doar după culoare (amestecate: dușman roșu + zid roșu) => păstrez semnele,
+        // vitezele și orizontul, dar lucrurile le reînvăț pe tipurile noi (culoare + formă + număr)
+        val keepThings = ver == "RUN11"
         for (l in lines.drop(1)) {
             val p = l.split('\t')
+            if (!keepThings && p[0] in setOf("Y", "F", "E")) continue
             when (p[0]) {
                 "V" -> { descent = p[1].toDouble(); lateral = p[2].toDouble(); levels = p[3].toInt(); hCur = p[4].toInt().coerceIn(0, horizons.size - 1) }
                 "H" -> {
