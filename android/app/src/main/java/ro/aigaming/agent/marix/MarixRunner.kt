@@ -573,6 +573,15 @@ class MarixRunner(private val rnd: Random = Random(7)) {
     private fun effectOfThing(type: String, passSec: Double): Double {
         val i = typeIndex[type]
         val seen = if (i == null) 0.0 else expTotal[i]
+        // un fel nou al unui lucru cunoscut („roșu cu număr”, „roșu lat”) pornește de la ce știu despre „roșu”:
+        // seamănă până dovedește altceva (cum ar face un om: „tot roșu e, probabil tot periculos”)
+        val base = baseType(type)
+        val bi = if (base != type) typeIndex[base] else null
+        if (bi != null && expTotal[bi] > 2.0) {
+            val w = seen / (seen + 3.0)
+            val own = if (i == null) 0.0 else perPass(i, passSec)
+            return w * own + (1 - w) * min(perPass(bi, passSec), -0.15)
+        }
         val b = book
         if (b != null && b.prudent) {
             // cartea: lucrurile necunoscute din drum sunt probabil obstacole — prudență până aflu sigur
@@ -582,6 +591,9 @@ class MarixRunner(private val rnd: Random = Random(7)) {
         val curiosity = 0.08 / (1 + seen * 3)
         return (if (i == null) 0.0 else perPass(i, passSec)) + curiosity
     }
+
+    /** „c0ln” → „c0”, „g0n” → „g0”: culoarea fără formă / număr */
+    private fun baseType(type: String): String = type.take(1) + type.drop(1).takeWhile { it.isDigit() }
 
     /** Efectul învățat al trecerii printr-un lucru (ln al schimbării numărului), pentru teste/explicații. */
     fun thingEffect(type: String, passSec: Double = 0.6): Double = typeIndex[type]?.let { perPass(it, passSec) } ?: 0.0
