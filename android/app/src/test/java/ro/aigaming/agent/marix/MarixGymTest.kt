@@ -109,4 +109,30 @@ class MarixGymTest {
             "scor ${"%.2f".format(res.map { if (it.won) ln(1.0 + it.count) else 0.0 }.average())}")
         assertTrue(wins >= 0.0)
     }
+
+    @Test
+    fun debugExpertLosses() {
+        val m = MarixRunner(Random(1)).apply { applyBook(expertBook) }
+        var clock = 0L
+        for (s in 0 until 3) {
+            val sim = CrowdSim(12000 + s, 4)
+            var ev = 0; var reason = ""
+            while (!sim.finished) {
+                clock += 50
+                val o = sim.observe().copy(time = clock)
+                val p = m.step(o); reason = p.reason
+                sim.step(p.targetX)
+                while (ev < sim.events.size) {
+                    val e = sim.events[ev++]
+                    if (e.contains("−")) {
+                        val near = sim.objs.filter { it.done && kotlin.math.abs(it.wy - sim.pos) < 0.25f && it.kind != CrowdSim.Kind.GATE }
+                            .joinToString { "${it.kind}[${"%.2f".format(it.xL)}-${"%.2f".format(it.xR)}]" }
+                        println("DBG nivel ${12000 + s} t=${sim.time} x=${"%.2f".format(sim.x)} hw=${"%.2f".format(sim.halfW)} $e | lângă: $near | plan: $reason | ${m.debugPlan.take(300)}")
+                    }
+                }
+            }
+            println("DBG nivel ${12000 + s}: " + (if (sim.won) "câștigat ${sim.count}" else "pierdut") + " pierduți ${sim.lostToObstacles}")
+            m.endLevel(sim.won); m.resetLevel(); clock += 1000
+        }
+    }
 }
