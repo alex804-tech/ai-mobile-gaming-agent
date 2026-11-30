@@ -677,8 +677,10 @@ class MarixRunner(private val rnd: Random = Random(7)) {
             val vx = lateralSpeed(o, t)
             val shift = (vx * (max(0f, d) / descent)).toFloat().coerceIn(-0.3f, 0.3f)
             val name = thingName(t.type) + (t.num?.let { " $it" } ?: "") + if (abs(shift) > 0.03f) " (se mișcă)" else ""
+            // un lucru cu număr (mulțime, turn) lovește și în jurul lui (turnurile trag într-un cerc): îl socotesc mai lat
+            val reach = if (t.num != null && eff < 0) 0.08f else 0f
             if (eff < 0 || t.num != null) // pericol: îl evit și unde e acum, și unde va fi
-                items += Item(min(t.xL, t.xL + shift), max(t.xR, t.xR + shift), max(0f, d), name, num = t.num, fixed = eff, label0 = t.type)
+                items += Item(min(t.xL, t.xL + shift) - reach, max(t.xR, t.xR + shift) + reach, max(0f, d), name, num = t.num, fixed = eff, label0 = t.type)
             else items += Item(t.xL + shift, t.xR + shift, max(0f, d), name, fixed = eff)
         }
 

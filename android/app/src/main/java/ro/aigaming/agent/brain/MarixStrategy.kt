@@ -327,7 +327,7 @@ class MarixStrategy(ctx: GameContext, memory: GameMemory) : Strategy(ctx, memory
             regripOffset += fingerX - w * 0.5f   // pentru „corp”, degetul continuă de unde a rămas (nu sare)
             return Decision(listOf(Action.Release), "Degetul e la marginea ecranului — îl ridic și îl pun din nou la mijloc.", id, 0.6f, "control")
         }
-        val dx = (err / g * 0.5f * w).coerceIn(-w * 0.04f, w * 0.04f)
+        val dx = (err / g * 0.6f * w).coerceIn(-w * 0.10f, w * 0.10f)   // un om trage repede degetul când trebuie să se ferească
         val reason = (if (p.hit) "AU: ${p.hitText}! " else "") + p.reason
         val ev = if (p.hit) "hit" else ""
         fingerX = (fingerX + dx).coerceIn(w * 0.03f, w * 0.97f)
