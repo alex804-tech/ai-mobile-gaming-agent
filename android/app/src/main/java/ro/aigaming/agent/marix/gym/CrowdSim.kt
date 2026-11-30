@@ -159,8 +159,10 @@ class CrowdSim(val seed: Int, val tier: Int, startCount: Int = 10) {
                 o.xL += o.vx * dt; o.xR += o.vx * dt
                 if (o.xL < 0.05f || o.xR > 0.95f) o.vx = -o.vx
             }
-            // rândul ajunge la mine exact acum
-            if (o.done || !(before < o.wy && pos >= o.wy)) continue
+            if (o.done) continue
+            // porțile: contează unde sunt în clipa în care rândul ajunge la mine; restul: orice atingere cât trece pe lângă mine
+            val now = if (o.kind == Kind.GATE) before < o.wy && pos >= o.wy else pos >= o.wy && pos <= o.wy + o.h + selfH
+            if (!now) continue
             val ov = min(r, o.xR) - max(l, o.xL)
             val frac = (ov / (2 * halfW)).coerceIn(0f, 1f)
             when (o.kind) {
